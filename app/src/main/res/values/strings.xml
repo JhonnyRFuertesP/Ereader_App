@@ -1,0 +1,22 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">EreaderJF</string>
+    <string name="untitled_book">Sin título</string>
+
+    <string name="library_title">Biblioteca</string>
+    <string name="import_book">Importar libro</string>
+    <string name="importing_book">Importando…</string>
+    <string name="empty_library">Todavía no hay libros. Pulsa «Importar libro» para añadir un EPUB o PDF.</string>
+    <string name="unknown_author" tools:ignore="Typos">Autor desconocido</string>
+    <string name="cover_of">Portada de %1$s</string>
+
+    <string name="format_epub">EPUB</string>
+    <string name="format_pdf">PDF</string>
+
+    <string name="import_error_duplicate">Ese libro ya está en la biblioteca.</string>
+    <string name="import_error_unsupported_format">Formato no soportado. Solo se aceptan EPUB y PDF.</string>
+    <string name="import_error_copy">No se pudo copiar el archivo seleccionado.</string>
+    <string name="import_error_open">No se pudo abrir el libro. Puede estar dañado o protegido.</string>
+    <string name="import_error_cover">No se pudo guardar la portada del libro.</string>
+    <string name="import_error_save">No se pudo guardar el libro en la biblioteca.</string>
+    <string name="import_error_unknown">No se pudo importar el libro.</string>
+</resources>
