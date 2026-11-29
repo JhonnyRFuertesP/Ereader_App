@@ -6,8 +6,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ereaderjf.data.preferences.ReaderPreferencesRepository
 import com.ereaderjf.data.repository.BookRepository
+import com.ereaderjf.domain.model.EpubReadingMode
+import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
+import com.ereaderjf.domain.model.ReaderFontFamily
 import com.ereaderjf.domain.model.ReaderSettings
+import com.ereaderjf.domain.model.ReaderTextAlign
 import com.ereaderjf.domain.model.ReaderTheme
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.reader.ReaderRepository
@@ -173,6 +177,41 @@ class ReaderViewModel(
 
     fun setTheme(theme: ReaderTheme) {
         applicationScope.launch { preferencesRepository.setTheme(theme) }
+    }
+
+    fun setFontFamily(fontFamily: ReaderFontFamily) {
+        applicationScope.launch { preferencesRepository.setFontFamily(fontFamily) }
+    }
+
+    fun increaseLineHeight() {
+        val newValue = settings.value.increaseLineHeight().lineHeight
+        applicationScope.launch { preferencesRepository.setLineHeight(newValue) }
+    }
+
+    fun decreaseLineHeight() {
+        val newValue = settings.value.decreaseLineHeight().lineHeight
+        applicationScope.launch { preferencesRepository.setLineHeight(newValue) }
+    }
+
+    fun setOriginalLineHeight() {
+        applicationScope.launch { preferencesRepository.setLineHeight(null) }
+    }
+
+    fun setPageMargins(margins: PageMargins) {
+        applicationScope.launch { preferencesRepository.setPageMargins(margins) }
+    }
+
+    fun setTextAlign(textAlign: ReaderTextAlign) {
+        applicationScope.launch { preferencesRepository.setTextAlign(textAlign) }
+    }
+
+    fun setReadingMode(mode: EpubReadingMode) {
+        applicationScope.launch { preferencesRepository.setReadingMode(mode) }
+    }
+
+    /** Texto y Página a sus valores por defecto; el tema se mantiene. */
+    fun resetEpubSettings() {
+        applicationScope.launch { preferencesRepository.resetEpubTextAndPage() }
     }
 
     fun setPdfScrollAxis(axis: PdfScrollAxis) {

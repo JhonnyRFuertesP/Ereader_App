@@ -1,0 +1,556 @@
+package com.ereaderjf.ui.reader
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.ereaderjf.R
+import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.EpubReadingMode
+import com.ereaderjf.domain.model.PageMargins
+import com.ereaderjf.domain.model.PdfScrollAxis
+import com.ereaderjf.domain.model.ReaderFontFamily
+import com.ereaderjf.domain.model.ReaderSettings
+import com.ereaderjf.domain.model.ReaderTextAlign
+import com.ereaderjf.domain.model.ReaderTheme
+
+/**
+ * Eventos del panel de ajustes, agrupados para no pasar doce parámetros
+ * sueltos por cada composable. La Activity los conecta con el ViewModel.
+ */
+class ReaderSettingsActions(
+    val onDecreaseFontSize: () -> Unit,
+    val onIncreaseFontSize: () -> Unit,
+    val onFontFamilySelected: (ReaderFontFamily) -> Unit,
+    val onDecreaseLineHeight: () -> Unit,
+    val onIncreaseLineHeight: () -> Unit,
+    val onOriginalLineHeight: () -> Unit,
+    val onTextAlignSelected: (ReaderTextAlign) -> Unit,
+    val onPageMarginsSelected: (PageMargins) -> Unit,
+    val onReadingModeSelected: (EpubReadingMode) -> Unit,
+    val onThemeSelected: (ReaderTheme) -> Unit,
+    val onPdfScrollAxisSelected: (PdfScrollAxis) -> Unit,
+    val onReset: () -> Unit,
+) {
+    companion object {
+        /** Para las previews: no hace nada. */
+        val None = ReaderSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReaderSettingsSheet(
+    format: BookFormat,
+    settings: ReaderSettings,
+    fontPreviews: Map<ReaderFontFamily, FontFamily>,
+    actions: ReaderSettingsActions,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        ReaderSettingsContent(
+            format = format,
+            settings = settings,
+            fontPreviews = fontPreviews,
+            actions = actions,
+        )
+    }
+}
+
+/**
+ * Contenido del panel, separado del `ModalBottomSheet` para poder verlo en
+ * `@Preview` (el sheet se abre en una ventana aparte y no sale en la preview).
+ *
+ * `verticalScroll`: con todas las secciones del EPUB no cabe en un móvil.
+ */
+@Composable
+private fun ReaderSettingsContent(
+    format: BookFormat,
+    settings: ReaderSettings,
+    fontPreviews: Map<ReaderFontFamily, FontFamily>,
+    actions: ReaderSettingsActions,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        when (format) {
+            BookFormat.EPUB -> EpubSettings(settings, fontPreviews, actions)
+
+            BookFormat.PDF -> {
+                SettingLabel(R.string.reader_pdf_scroll)
+                ChoiceRow(
+                    options = PdfScrollAxis.entries,
+                    selected = settings.pdfScrollAxis,
+                    labelRes = { it.labelRes() },
+                    onSelected = actions.onPdfScrollAxisSelected,
+                )
+            }
+        }
+    }
+}
+
+/** Extensión de `ColumnScope` para poder alinear "Restablecer" a la derecha. */
+@Composable
+private fun ColumnScope.EpubSettings(
+    settings: ReaderSettings,
+    fontPreviews: Map<ReaderFontFamily, FontFamily>,
+    actions: ReaderSettingsActions,
+) {
+    // --- Texto ---
+    SectionHeader(R.string.reader_section_text)
+
+    SettingLabel(R.string.reader_font_size)
+    StepperRow(
+        value = stringResource(R.string.reader_font_size_value, settings.fontSizePercent),
+        decreaseLabel = stringResource(R.string.reader_font_decrease_label),
+        increaseLabel = stringResource(R.string.reader_font_increase_label),
+        decreaseDescription = stringResource(R.string.reader_font_decrease),
+        increaseDescription = stringResource(R.string.reader_font_increase),
+        canDecrease = settings.canDecreaseFontSize,
+        canIncrease = settings.canIncreaseFontSize,
+        onDecrease = actions.onDecreaseFontSize,
+        onIncrease = actions.onIncreaseFontSize,
+    )
+
+    SettingLabel(R.string.reader_font_family)
+    FontFamilyRow(
+        selected = settings.fontFamily,
+        fontPreviews = fontPreviews,
+        onSelected = actions.onFontFamilySelected,
+    )
+
+    SettingLabel(R.string.reader_line_height)
+    LineHeightRow(settings = settings, actions = actions)
+
+    SettingLabel(R.string.reader_text_align)
+    ChoiceRow(
+        options = ReaderTextAlign.entries,
+        selected = settings.textAlign,
+        labelRes = { it.labelRes() },
+        onSelected = actions.onTextAlignSelected,
+    )
+
+    // --- Página ---
+    SectionDivider()
+    SectionHeader(R.string.reader_section_page)
+
+    SettingLabel(R.string.reader_page_margins)
+    ChoiceRow(
+        options = PageMargins.entries,
+        selected = settings.pageMargins,
+        labelRes = { it.labelRes() },
+        onSelected = actions.onPageMarginsSelected,
+    )
+
+    SettingLabel(R.string.reader_reading_mode)
+    ChoiceRow(
+        options = EpubReadingMode.entries,
+        selected = settings.readingMode,
+        labelRes = { it.labelRes() },
+        onSelected = actions.onReadingModeSelected,
+    )
+    if (settings.readingMode == EpubReadingMode.SCROLL) {
+        // En Readium el modo continuo va capítulo a capítulo: se avisa de cómo
+        // pasar al siguiente para que no parezca que el libro se acaba.
+        Text(
+            text = stringResource(R.string.reader_mode_scroll_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    // --- Tema ---
+    SectionDivider()
+    SectionHeader(R.string.reader_theme)
+    ThemeRow(selected = settings.theme, onSelected = actions.onThemeSelected)
+
+    // Restablecer: solo Texto y Página. Deshabilitado si ya está todo por
+    // defecto, para que se vea que no hay nada que restablecer.
+    val resetDescription = stringResource(R.string.reader_reset_description)
+    TextButton(
+        onClick = actions.onReset,
+        enabled = settings != settings.resetEpub(),
+        modifier = Modifier
+            .align(Alignment.End)
+            .semantics { contentDescription = resetDescription },
+    ) {
+        Text(stringResource(R.string.reader_reset))
+    }
+}
+
+// --- Piezas comunes -------------------------------------------------------------
+
+@Composable
+private fun SectionHeader(@StringRes text: Int) {
+    Text(
+        text = stringResource(text),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun SectionDivider() {
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+}
+
+@Composable
+private fun SettingLabel(@StringRes text: Int) {
+    Text(
+        text = stringResource(text),
+        style = MaterialTheme.typography.titleSmall,
+    )
+}
+
+/**
+ * Fila "[−]  valor  [+]". Los botones se deshabilitan en los límites para que
+ * se vea que no hay más pasos.
+ */
+@Composable
+private fun StepperRow(
+    value: String,
+    decreaseLabel: String,
+    increaseLabel: String,
+    decreaseDescription: String,
+    increaseDescription: String,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = onDecrease,
+            enabled = canDecrease,
+            modifier = Modifier.semantics { contentDescription = decreaseDescription },
+        ) {
+            Text(decreaseLabel)
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 72.dp),
+        )
+        OutlinedButton(
+            onClick = onIncrease,
+            enabled = canIncrease,
+            modifier = Modifier.semantics { contentDescription = increaseDescription },
+        ) {
+            Text(increaseLabel)
+        }
+    }
+}
+
+/** Botones segmentados de una sola opción, para cualquier enum. */
+@Composable
+private fun <T> ChoiceRow(
+    options: List<T>,
+    selected: T,
+    labelRes: (T) -> Int,
+    onSelected: (T) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = option == selected,
+                onClick = { onSelected(option) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) {
+                Text(text = stringResource(labelRes(option)), textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+// --- Ajustes concretos ----------------------------------------------------------
+
+/**
+ * Cada opción se escribe con su propia fuente. Fila desplazable en
+ * horizontal: seis opciones no caben a lo ancho de un móvil.
+ */
+@Composable
+private fun FontFamilyRow(
+    selected: ReaderFontFamily,
+    fontPreviews: Map<ReaderFontFamily, FontFamily>,
+    onSelected: (ReaderFontFamily) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ReaderFontFamily.entries.forEach { family ->
+            FilterChip(
+                selected = family == selected,
+                onClick = { onSelected(family) },
+                label = {
+                    Text(
+                        text = stringResource(family.labelRes()),
+                        fontFamily = fontPreviews[family] ?: FontFamily.Default,
+                    )
+                },
+            )
+        }
+    }
+}
+
+/**
+ * "Original" como chip y, al lado, el paso a paso. En "Original" el valor se
+ * muestra como "—" (no sabemos el interlineado exacto que usa el libro).
+ */
+@Composable
+private fun LineHeightRow(
+    settings: ReaderSettings,
+    actions: ReaderSettingsActions,
+) {
+    val lineHeight = settings.lineHeight
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FilterChip(
+            selected = lineHeight == null,
+            onClick = actions.onOriginalLineHeight,
+            label = { Text(stringResource(R.string.reader_original)) },
+        )
+        StepperRow(
+            value = if (lineHeight == null) {
+                stringResource(R.string.reader_line_height_original_value)
+            } else {
+                stringResource(R.string.reader_line_height_value, lineHeight)
+            },
+            decreaseLabel = stringResource(R.string.reader_step_decrease_label),
+            increaseLabel = stringResource(R.string.reader_step_increase_label),
+            decreaseDescription = stringResource(R.string.reader_line_height_decrease),
+            increaseDescription = stringResource(R.string.reader_line_height_increase),
+            canDecrease = settings.canDecreaseLineHeight,
+            canIncrease = settings.canIncreaseLineHeight,
+            onDecrease = actions.onDecreaseLineHeight,
+            onIncrease = actions.onIncreaseLineHeight,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ThemeRow(
+    selected: ReaderTheme,
+    onSelected: (ReaderTheme) -> Unit,
+) {
+    // selectableGroup + Role.RadioButton: TalkBack lo anuncia como "1 de 3".
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        ReaderTheme.entries.forEach { theme ->
+            ThemeSwatch(
+                theme = theme,
+                selected = theme == selected,
+                onClick = { onSelected(theme) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(
+    theme: ReaderTheme,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = theme.palette()
+    val borderColor =
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(8.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(56.dp)
+                .border(width = if (selected) 3.dp else 1.dp, color = borderColor, shape = CircleShape)
+                .padding(4.dp)
+                .background(color = Color(palette.background), shape = CircleShape),
+        ) {
+            Text(
+                text = stringResource(R.string.reader_theme_sample),
+                color = Color(palette.content),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(theme.labelRes()),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+// --- Textos de cada opción ------------------------------------------------------
+
+@StringRes
+private fun ReaderTheme.labelRes(): Int = when (this) {
+    ReaderTheme.LIGHT -> R.string.reader_theme_light
+    ReaderTheme.SEPIA -> R.string.reader_theme_sepia
+    ReaderTheme.DARK -> R.string.reader_theme_dark
+}
+
+@StringRes
+private fun PdfScrollAxis.labelRes(): Int = when (this) {
+    PdfScrollAxis.VERTICAL -> R.string.reader_pdf_scroll_vertical
+    PdfScrollAxis.HORIZONTAL -> R.string.reader_pdf_scroll_horizontal
+}
+
+@StringRes
+private fun ReaderFontFamily.labelRes(): Int = when (this) {
+    ReaderFontFamily.ORIGINAL -> R.string.reader_original
+    ReaderFontFamily.SERIF -> R.string.reader_font_serif
+    ReaderFontFamily.SANS_SERIF -> R.string.reader_font_sans_serif
+    ReaderFontFamily.OPEN_DYSLEXIC -> R.string.reader_font_open_dyslexic
+    ReaderFontFamily.ACCESSIBLE_DFA -> R.string.reader_font_accessible_dfa
+    ReaderFontFamily.IA_WRITER_DUOSPACE -> R.string.reader_font_ia_writer_duospace
+}
+
+@StringRes
+private fun ReaderTextAlign.labelRes(): Int = when (this) {
+    ReaderTextAlign.ORIGINAL -> R.string.reader_original
+    ReaderTextAlign.START -> R.string.reader_text_align_start
+    ReaderTextAlign.JUSTIFY -> R.string.reader_text_align_justify
+}
+
+@StringRes
+private fun PageMargins.labelRes(): Int = when (this) {
+    PageMargins.NARROW -> R.string.reader_margins_narrow
+    PageMargins.NORMAL -> R.string.reader_margins_normal
+    PageMargins.WIDE -> R.string.reader_margins_wide
+    PageMargins.EXTRA_WIDE -> R.string.reader_margins_extra_wide
+}
+
+@StringRes
+private fun EpubReadingMode.labelRes(): Int = when (this) {
+    EpubReadingMode.PAGINATED -> R.string.reader_mode_paginated
+    EpubReadingMode.SCROLL -> R.string.reader_mode_scroll
+}
+
+// --- Previews con datos falsos -------------------------------------------------
+
+/** En la preview no hay `assets` de Readium: se usan las fuentes genéricas. */
+private val previewFonts = mapOf(
+    ReaderFontFamily.SERIF to FontFamily.Serif,
+    ReaderFontFamily.SANS_SERIF to FontFamily.SansSerif,
+)
+
+@Preview(showBackground = true, heightDp = 1100)
+@Composable
+private fun EpubSettingsPreview() {
+    ReaderControlsTheme(readerTheme = ReaderTheme.LIGHT) {
+        Surface {
+            ReaderSettingsContent(
+                format = BookFormat.EPUB,
+                settings = ReaderSettings(
+                    fontSize = 1.125,
+                    fontFamily = ReaderFontFamily.SERIF,
+                    lineHeight = 1.6,
+                    textAlign = ReaderTextAlign.JUSTIFY,
+                    readingMode = EpubReadingMode.SCROLL,
+                ),
+                fontPreviews = previewFonts,
+                actions = ReaderSettingsActions.None,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, heightDp = 1100)
+@Composable
+private fun EpubSettingsSepiaDefaultsPreview() {
+    ReaderControlsTheme(readerTheme = ReaderTheme.SEPIA) {
+        Surface {
+            ReaderSettingsContent(
+                format = BookFormat.EPUB,
+                settings = ReaderSettings(theme = ReaderTheme.SEPIA),
+                fontPreviews = previewFonts,
+                actions = ReaderSettingsActions.None,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PdfSettingsPreview() {
+    ReaderControlsTheme(readerTheme = ReaderTheme.LIGHT) {
+        Surface {
+            ReaderSettingsContent(
+                format = BookFormat.PDF,
+                settings = ReaderSettings(pdfScrollAxis = PdfScrollAxis.HORIZONTAL),
+                fontPreviews = emptyMap(),
+                actions = ReaderSettingsActions.None,
+            )
+        }
+    }
+}

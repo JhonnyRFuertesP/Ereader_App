@@ -134,6 +134,24 @@ class ReaderActivity : FragmentActivity() {
      * paneles casen con la página.
      */
     private fun bindControls(format: BookFormat) {
+        // Fuentes de muestra del panel: se preparan una vez aquí porque
+        // necesitan `assets`, y los composables no deben tocar el Context.
+        val fontPreviews = previewFontFamilies(assets)
+        val settingsActions = ReaderSettingsActions(
+            onDecreaseFontSize = viewModel::decreaseFontSize,
+            onIncreaseFontSize = viewModel::increaseFontSize,
+            onFontFamilySelected = viewModel::setFontFamily,
+            onDecreaseLineHeight = viewModel::decreaseLineHeight,
+            onIncreaseLineHeight = viewModel::increaseLineHeight,
+            onOriginalLineHeight = viewModel::setOriginalLineHeight,
+            onTextAlignSelected = viewModel::setTextAlign,
+            onPageMarginsSelected = viewModel::setPageMargins,
+            onReadingModeSelected = viewModel::setReadingMode,
+            onThemeSelected = viewModel::setTheme,
+            onPdfScrollAxisSelected = viewModel::setPdfScrollAxis,
+            onReset = viewModel::resetEpubSettings,
+        )
+
         findViewById<ComposeView>(R.id.reader_controls).setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val title by viewModel.bookTitle.collectAsStateWithLifecycle()
@@ -146,12 +164,10 @@ class ReaderActivity : FragmentActivity() {
                     title = title,
                     format = format,
                     settings = settings,
+                    fontPreviews = fontPreviews,
+                    settingsActions = settingsActions,
                     navigation = navigation,
                     onBack = ::finish,
-                    onDecreaseFontSize = viewModel::decreaseFontSize,
-                    onIncreaseFontSize = viewModel::increaseFontSize,
-                    onThemeSelected = viewModel::setTheme,
-                    onPdfScrollAxisSelected = viewModel::setPdfScrollAxis,
                     onTocEntrySelected = { index -> goTo(viewModel.locatorForEntry(index)) },
                     onPageSelected = { page -> goTo(viewModel.locatorForPage(page)) },
                 )
@@ -247,8 +263,15 @@ class ReaderActivity : FragmentActivity() {
     private fun registerTapListeners(navigator: Navigator) {
         if (navigator !is VisualNavigator || navigator !is OverflowableNavigator) return
 
+        // Solo EPUB: Pdfium declara siempre `scroll = true`, y en PDF queremos
+        // mantener el toque central de siempre.
+        val isEpub = navigator is EpubNavigatorFragment
         navigator.addInputListener(
-            CenterTapListener(navigator, onCenterTap = viewModel::toggleControls),
+            CenterTapListener(
+                navigator = navigator,
+                isContinuousScroll = { isEpub && navigator.overflow.value.scroll },
+                onToggle = viewModel::toggleControls,
+            ),
         )
         // En PDF no pasa página con toques: Pdfium siempre se declara en modo
         // scroll y el adapter ignora los toques en ese modo. Se pasa deslizando.

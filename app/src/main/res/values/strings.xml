@@ -44,6 +44,36 @@
     <string name="reader_page">Página %1$d</string>
     <string name="reader_page_of">Página %1$d de %2$d</string>
     <string name="reader_page_and_percent">%1$s · %2$s</string>
+    <string name="reader_section_text">Texto</string>
+    <string name="reader_section_page">Página</string>
+    <string name="reader_font_family">Tipo de letra</string>
+    <string name="reader_original">Original</string>
+    <string name="reader_font_serif">Serif</string>
+    <string name="reader_font_sans_serif">Sans serif</string>
+    <string name="reader_font_open_dyslexic" translatable="false">OpenDyslexic</string>
+    <string name="reader_font_accessible_dfa" translatable="false">AccessibleDfA</string>
+    <string name="reader_font_ia_writer_duospace" translatable="false">iA Writer Duospace</string>
+    <string name="reader_line_height">Interlineado</string>
+    <string name="reader_line_height_value">%1$.1f</string>
+    <string name="reader_line_height_original_value">—</string>
+    <string name="reader_step_decrease_label">−</string>
+    <string name="reader_step_increase_label">+</string>
+    <string name="reader_line_height_decrease">Reducir interlineado</string>
+    <string name="reader_line_height_increase">Aumentar interlineado</string>
+    <string name="reader_text_align">Alineación</string>
+    <string name="reader_text_align_start">Izquierda</string>
+    <string name="reader_text_align_justify">Justificado</string>
+    <string name="reader_page_margins">Márgenes</string>
+    <string name="reader_margins_narrow">Estrechos</string>
+    <string name="reader_margins_normal">Normales</string>
+    <string name="reader_margins_wide">Amplios</string>
+    <string name="reader_margins_extra_wide">Muy amplios</string>
+    <string name="reader_reading_mode">Modo de lectura</string>
+    <string name="reader_mode_paginated">Paginado</string>
+    <string name="reader_mode_scroll">Continuo</string>
+    <string name="reader_mode_scroll_hint">Desliza hacia los lados para cambiar de capítulo.</string>
+    <string name="reader_reset">Restablecer</string>
+    <string name="reader_reset_description">Restablecer texto y página a los valores por defecto</string>
     <string name="reader_pdf_scroll">Desplazamiento</string>
     <string name="reader_pdf_scroll_vertical">Vertical</string>
     <string name="reader_pdf_scroll_horizontal">Horizontal</string>

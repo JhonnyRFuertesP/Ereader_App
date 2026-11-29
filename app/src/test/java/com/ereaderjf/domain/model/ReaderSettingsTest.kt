@@ -6,6 +6,7 @@ import com.ereaderjf.domain.model.ReaderSettings.Companion.MIN_FONT_SIZE
 import com.ereaderjf.domain.model.ReaderSettings.Companion.normalizeFontSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -92,5 +93,141 @@ class ReaderSettingsTest {
         assertEquals(PdfScrollAxis.HORIZONTAL, PdfScrollAxis.fromName("HORIZONTAL"))
         assertEquals(PdfScrollAxis.VERTICAL, PdfScrollAxis.fromName("DIAGONAL"))
         assertEquals(PdfScrollAxis.VERTICAL, PdfScrollAxis.fromName(null))
+    }
+
+    // --- Interlineado -----------------------------------------------------
+
+    @Test
+    fun `line height starts as original`() {
+        assertNull(ReaderSettings().lineHeight)
+    }
+
+    @Test
+    fun `from original the first step starts at 1_6`() {
+        assertEquals(1.7, ReaderSettings().increaseLineHeight().lineHeight)
+        assertEquals(1.5, ReaderSettings().decreaseLineHeight().lineHeight)
+    }
+
+    @Test
+    fun `line height steps are exact tenths`() {
+        var settings = ReaderSettings(lineHeight = 1.0)
+        repeat(6) { settings = settings.increaseLineHeight() }
+        // Sin contar en décimas daría 1.6000000000000003.
+        assertEquals(1.6, settings.lineHeight)
+    }
+
+    @Test
+    fun `line height stays inside the limits`() {
+        val atMax = ReaderSettings(lineHeight = 2.0)
+        assertFalse(atMax.canIncreaseLineHeight)
+        assertEquals(2.0, atMax.increaseLineHeight().lineHeight)
+
+        val atMin = ReaderSettings(lineHeight = 1.0)
+        assertFalse(atMin.canDecreaseLineHeight)
+        assertEquals(1.0, atMin.decreaseLineHeight().lineHeight)
+
+        assertTrue(ReaderSettings().canIncreaseLineHeight)
+        assertTrue(ReaderSettings().canDecreaseLineHeight)
+    }
+
+    @Test
+    fun `normalize line height rounds, clamps and maps non finite to original`() {
+        assertEquals(1.3, ReaderSettings.normalizeLineHeight(1.26))
+        assertEquals(1.0, ReaderSettings.normalizeLineHeight(0.2))
+        assertEquals(2.0, ReaderSettings.normalizeLineHeight(9.0))
+        assertNull(ReaderSettings.normalizeLineHeight(Double.NaN))
+        assertNull(ReaderSettings.normalizeLineHeight(Double.POSITIVE_INFINITY))
+        assertNull(ReaderSettings.normalizeLineHeight(null))
+    }
+
+    @Test
+    fun `original line height clears the value`() {
+        assertNull(ReaderSettings(lineHeight = 1.8).originalLineHeight().lineHeight)
+    }
+
+    // --- Estilos del editor ---------------------------------------------------
+
+    @Test
+    fun `defaults respect publisher styles`() {
+        assertTrue(ReaderSettings().usesPublisherStyles)
+    }
+
+    @Test
+    fun `settings that do not need it keep publisher styles`() {
+        val settings = ReaderSettings(
+            fontSize = 1.5,
+            theme = ReaderTheme.DARK,
+            fontFamily = ReaderFontFamily.OPEN_DYSLEXIC,
+            pageMargins = PageMargins.EXTRA_WIDE,
+            readingMode = EpubReadingMode.SCROLL,
+        )
+        assertTrue(settings.usesPublisherStyles)
+    }
+
+    @Test
+    fun `line height or alignment disable publisher styles`() {
+        assertFalse(ReaderSettings(lineHeight = 1.4).usesPublisherStyles)
+        assertFalse(ReaderSettings(textAlign = ReaderTextAlign.START).usesPublisherStyles)
+        assertFalse(ReaderSettings(textAlign = ReaderTextAlign.JUSTIFY).usesPublisherStyles)
+    }
+
+    @Test
+    fun `going back to original re-enables publisher styles`() {
+        val custom = ReaderSettings(lineHeight = 1.4, textAlign = ReaderTextAlign.JUSTIFY)
+        val back = custom.originalLineHeight().copy(textAlign = ReaderTextAlign.ORIGINAL)
+        assertTrue(back.usesPublisherStyles)
+    }
+
+    // --- División silábica ----------------------------------------------------
+
+    @Test
+    fun `justify enables hyphens`() {
+        assertEquals(true, ReaderSettings(textAlign = ReaderTextAlign.JUSTIFY).hyphens)
+    }
+
+    @Test
+    fun `leaving justify sends null hyphens, never false`() {
+        val justified = ReaderSettings(textAlign = ReaderTextAlign.JUSTIFY)
+        assertNull(justified.copy(textAlign = ReaderTextAlign.START).hyphens)
+        assertNull(justified.copy(textAlign = ReaderTextAlign.ORIGINAL).hyphens)
+        assertNull(ReaderSettings().hyphens)
+    }
+
+    // --- Restablecer ----------------------------------------------------------
+
+    @Test
+    fun `reset restores text and page but keeps theme and pdf axis`() {
+        val custom = ReaderSettings(
+            fontSize = 1.75,
+            theme = ReaderTheme.SEPIA,
+            pdfScrollAxis = PdfScrollAxis.HORIZONTAL,
+            fontFamily = ReaderFontFamily.SERIF,
+            lineHeight = 1.9,
+            pageMargins = PageMargins.WIDE,
+            textAlign = ReaderTextAlign.JUSTIFY,
+            readingMode = EpubReadingMode.SCROLL,
+        )
+        assertEquals(
+            ReaderSettings(theme = ReaderTheme.SEPIA, pdfScrollAxis = PdfScrollAxis.HORIZONTAL),
+            custom.resetEpub(),
+        )
+    }
+
+    // --- Enums nuevos ---------------------------------------------------------
+
+    @Test
+    fun `new enums fall back to defaults for unknown names`() {
+        assertEquals(ReaderFontFamily.ORIGINAL, ReaderFontFamily.fromName("COMIC_SANS"))
+        assertEquals(ReaderFontFamily.OPEN_DYSLEXIC, ReaderFontFamily.fromName("OPEN_DYSLEXIC"))
+        assertEquals(PageMargins.NORMAL, PageMargins.fromName(null))
+        assertEquals(PageMargins.WIDE, PageMargins.fromName("WIDE"))
+        assertEquals(ReaderTextAlign.ORIGINAL, ReaderTextAlign.fromName("CENTER"))
+        assertEquals(EpubReadingMode.PAGINATED, EpubReadingMode.fromName("scroll"))
+        assertEquals(EpubReadingMode.SCROLL, EpubReadingMode.fromName("SCROLL"))
+    }
+
+    @Test
+    fun `normal margins keep readium default factor`() {
+        assertEquals(1.0, PageMargins.NORMAL.factor, 0.0)
     }
 }

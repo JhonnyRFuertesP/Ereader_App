@@ -55,4 +55,21 @@ class ReaderTapListenerTest {
             x += 0.5
         }
     }
+
+    // --- Modo continuo ------------------------------------------------------
+
+    @Test
+    fun `in continuous scroll any tap toggles the controls`() {
+        for (x in listOf(0.0, 10.0, 99.0, 150.0, 250.0, 300.0)) {
+            assertTrue("x=$x", shouldToggleControls(x, 300.0, isContinuousScroll = true))
+        }
+    }
+
+    @Test
+    fun `in paginated mode only the center toggles the controls`() {
+        assertTrue(shouldToggleControls(150.0, 300.0, isContinuousScroll = false))
+        assertTrue(shouldToggleControls(100.0, 300.0, isContinuousScroll = false))
+        assertFalse(shouldToggleControls(10.0, 300.0, isContinuousScroll = false))
+        assertFalse(shouldToggleControls(290.0, 300.0, isContinuousScroll = false))
+    }
 }

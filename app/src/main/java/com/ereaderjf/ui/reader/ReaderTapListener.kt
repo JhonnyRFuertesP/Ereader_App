@@ -26,21 +26,34 @@ fun isCenterTap(x: Double, width: Double): Boolean {
 }
 
 /**
- * Muestra u oculta los controles al tocar el centro de la página.
+ * ¿Este toque muestra u oculta los controles?
+ *
+ * En desplazamiento continuo los bordes no pasan página, así que cualquier
+ * toque sirve; en paginado, solo el tercio central (los bordes pasan página).
+ */
+fun shouldToggleControls(x: Double, width: Double, isContinuousScroll: Boolean): Boolean =
+    isContinuousScroll || isCenterTap(x, width)
+
+/**
+ * Muestra u oculta los controles al tocar la página (ver [shouldToggleControls]).
  *
  * Devuelve `true` cuando lo atiende, y Readium deja de pasar el toque a los
  * siguientes listeners (el de cambio de página).
+ *
+ * @param isContinuousScroll se consulta en cada toque, porque el modo de
+ *        lectura puede cambiar en vivo desde los ajustes.
  */
 @OptIn(ExperimentalReadiumApi::class)
 class CenterTapListener(
     private val navigator: VisualNavigator,
-    private val onCenterTap: () -> Unit,
+    private val isContinuousScroll: () -> Boolean,
+    private val onToggle: () -> Unit,
 ) : InputListener {
 
     override fun onTap(event: TapEvent): Boolean {
         val width = navigator.publicationView.width.toDouble()
-        if (!isCenterTap(event.point.x.toDouble(), width)) return false
-        onCenterTap()
+        if (!shouldToggleControls(event.point.x.toDouble(), width, isContinuousScroll())) return false
+        onToggle()
         return true
     }
 }
