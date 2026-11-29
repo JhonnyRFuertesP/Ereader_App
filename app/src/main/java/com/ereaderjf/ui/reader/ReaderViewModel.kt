@@ -450,6 +450,8 @@ class ReaderViewModel(
 
     fun setPdfScrollAxis(axis: PdfScrollAxis) = updateBookSettings { it.copy(pdfScrollAxis = axis) }
 
+    fun setPdfApplyTheme(apply: Boolean) = updateBookSettings { it.copy(pdfApplyTheme = apply) }
+
     /** "Valores originales": Texto y Página por defecto, solo en este libro. */
     fun restoreOriginalValues() = updateBookSettings { it.resetEpub() }
 

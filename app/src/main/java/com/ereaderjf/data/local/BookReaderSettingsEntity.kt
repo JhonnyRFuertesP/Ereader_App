@@ -1,5 +1,6 @@
 package com.ereaderjf.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
@@ -39,4 +40,10 @@ data class BookReaderSettingsEntity(
     val textAlign: String?,
     val readingMode: String,
     val pdfScrollAxis: String,
+    /**
+     * Desde la v5. `defaultValue = "1"` debe coincidir con el `DEFAULT 1` de la
+     * migración: Room compara también el valor por defecto al validar.
+     */
+    @ColumnInfo(defaultValue = "1")
+    val pdfApplyTheme: Boolean = true,
 )

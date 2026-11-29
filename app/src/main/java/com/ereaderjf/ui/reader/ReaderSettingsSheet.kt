@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -77,6 +79,8 @@ class ReaderSettingsActions(
     val onReadingModeSelected: (EpubReadingMode) -> Unit,
     val onThemeSelected: (ReaderTheme) -> Unit,
     val onPdfScrollAxisSelected: (PdfScrollAxis) -> Unit,
+    /** Interruptor "Aplicar tema a este PDF" (ajuste del libro). */
+    val onPdfApplyThemeChanged: (Boolean) -> Unit,
     /** "Valores originales": Texto y Página por defecto, solo en este libro. */
     val onRestoreOriginal: () -> Unit,
     /** Copia los ajustes del libro a los generales (ya confirmado). */
@@ -86,7 +90,7 @@ class ReaderSettingsActions(
 ) {
     companion object {
         /** Para las previews: no hace nada. */
-        val None = ReaderSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val None = ReaderSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -158,6 +162,10 @@ private fun ReaderSettingsContent(
                     selected = settings.pdfScrollAxis,
                     labelRes = { it.labelRes() },
                     onSelected = actions.onPdfScrollAxisSelected,
+                )
+                PdfApplyThemeRow(
+                    checked = settings.pdfApplyTheme,
+                    onCheckedChange = actions.onPdfApplyThemeChanged,
                 )
             }
         }
@@ -349,6 +357,38 @@ private fun ConfirmationDialog(
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(confirm)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.reader_cancel)) } },
     )
+}
+
+/**
+ * Interruptor del tema en PDF. Toda la fila es pulsable (`toggleable`) y el
+ * `Switch` no tiene su propio `onCheckedChange`, así TalkBack lo anuncia como
+ * un solo control.
+ */
+@Composable
+private fun PdfApplyThemeRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, onValueChange = onCheckedChange, role = Role.Switch),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.reader_pdf_apply_theme),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(R.string.reader_pdf_apply_theme_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
 }
 
 // --- Piezas comunes -------------------------------------------------------------

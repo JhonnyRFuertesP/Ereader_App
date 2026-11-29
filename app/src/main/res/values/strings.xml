@@ -113,6 +113,8 @@
     <string name="reader_apply_to_all_confirm_body">Los ajustes generales pasarán a ser los de este libro. El tema y los libros con ajustes propios no cambian.</string>
     <string name="reader_apply_to_all_confirm">Aplicar</string>
     <string name="reader_cancel">Cancelar</string>
+    <string name="reader_pdf_apply_theme">Aplicar tema a este PDF</string>
+    <string name="reader_pdf_apply_theme_hint">Oscuro y sepia tiñen las páginas. Desactívalo en PDF con muchas fotos o ilustraciones. Con el tema claro no se aplica ningún filtro.</string>
     <string name="reader_pdf_scroll">Desplazamiento</string>
     <string name="reader_pdf_scroll_vertical">Vertical</string>
     <string name="reader_pdf_scroll_horizontal">Horizontal</string>

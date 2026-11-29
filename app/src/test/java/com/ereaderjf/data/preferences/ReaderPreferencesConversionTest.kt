@@ -139,4 +139,26 @@ class ReaderPreferencesConversionTest {
         assertEquals("epub_theme", ReaderPreferenceKeys.THEME.name)
         assertEquals("pdf_scroll_axis", ReaderPreferenceKeys.PDF_SCROLL_AXIS.name)
     }
+
+    // --- Tema en PDF (fase 7) ----------------------------------------------------
+
+    @Test
+    fun `pdf theme is on when the key is missing`() {
+        assertEquals(true, emptyPreferences().toReaderSettings().pdfApplyTheme)
+    }
+
+    @Test
+    fun `stored pdf theme off is read`() {
+        assertEquals(
+            false,
+            preferencesOf(ReaderPreferenceKeys.PDF_APPLY_THEME to false).toReaderSettings().pdfApplyTheme,
+        )
+    }
+
+    @Test
+    fun `apply to all also copies the pdf theme switch`() {
+        val prefs = mutablePreferencesOf()
+        prefs.putTextAndPage(ReaderSettings(pdfApplyTheme = false))
+        assertEquals(false, prefs[ReaderPreferenceKeys.PDF_APPLY_THEME])
+    }
 }

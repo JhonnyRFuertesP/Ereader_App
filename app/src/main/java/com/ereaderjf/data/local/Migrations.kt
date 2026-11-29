@@ -77,5 +77,20 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/**
+ * v4 → v5: columna `pdfApplyTheme` en `book_reader_settings` (aplicar el tema
+ * de lectura a un PDF, por libro).
+ *
+ * SQLite no deja añadir una columna `NOT NULL` sin `DEFAULT` (no sabría qué
+ * poner en las filas existentes). `DEFAULT 1` deja activado el tema en los
+ * libros que ya tenían ajustes propios, y coincide con el
+ * `@ColumnInfo(defaultValue = "1")` de la entidad, que Room compara al validar.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `book_reader_settings` ADD COLUMN `pdfApplyTheme` INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
 /** Todas las migraciones, en orden. Las usan `AppDatabase` y los tests. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

@@ -83,4 +83,11 @@ class BookReaderSettingsMappersTest {
         assertEquals(custom.toBookSettingsEntity(1), dark.toBookSettingsEntity(1))
         assertEquals(ReaderTheme.LIGHT, dark.toBookSettingsEntity(1).toDomain().theme)
     }
+
+    @Test
+    fun `pdf theme switch survives the round trip`() {
+        val off = custom.copy(pdfApplyTheme = false)
+        assertEquals(false, off.toBookSettingsEntity(1).pdfApplyTheme)
+        assertEquals(off, off.toBookSettingsEntity(1).toDomain())
+    }
 }

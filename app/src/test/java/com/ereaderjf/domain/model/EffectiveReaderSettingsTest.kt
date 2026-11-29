@@ -77,4 +77,11 @@ class EffectiveReaderSettingsTest {
             effectiveReaderSettings(newGeneral, book = null),
         )
     }
+
+    @Test
+    fun `book pdf theme switch wins over the general one`() {
+        val book = ReaderSettings(pdfApplyTheme = false)
+        assertEquals(false, effectiveReaderSettings(general.copy(pdfApplyTheme = true), book).pdfApplyTheme)
+        assertEquals(true, effectiveReaderSettings(general.copy(pdfApplyTheme = true), null).pdfApplyTheme)
+    }
 }

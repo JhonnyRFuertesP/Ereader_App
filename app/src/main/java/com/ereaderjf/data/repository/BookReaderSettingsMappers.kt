@@ -23,6 +23,7 @@ fun BookReaderSettingsEntity.toDomain(): ReaderSettings = ReaderSettings(
     pageMargins = PageMargins.fromName(pageMargins),
     textAlign = ReaderTextAlign.fromName(textAlign),
     readingMode = EpubReadingMode.fromName(readingMode),
+    pdfApplyTheme = pdfApplyTheme,
 )
 
 /** Ajustes → fila. "Original" se guarda como `null`; el tema no se guarda. */
@@ -36,4 +37,5 @@ fun ReaderSettings.toBookSettingsEntity(bookId: Long): BookReaderSettingsEntity 
         textAlign = textAlign.takeUnless { it == ReaderTextAlign.ORIGINAL }?.name,
         readingMode = readingMode.name,
         pdfScrollAxis = pdfScrollAxis.name,
+        pdfApplyTheme = pdfApplyTheme,
     )

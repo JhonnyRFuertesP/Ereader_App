@@ -23,6 +23,11 @@ data class ReaderSettings(
     val pageMargins: PageMargins = PageMargins.NORMAL,
     val textAlign: ReaderTextAlign = ReaderTextAlign.ORIGINAL,
     val readingMode: EpubReadingMode = EpubReadingMode.PAGINATED,
+    /**
+     * Teñir el PDF con el tema de lectura (oscuro / sepia). Se puede apagar
+     * por libro para PDF con muchas ilustraciones.
+     */
+    val pdfApplyTheme: Boolean = true,
 ) {
 
     val canIncreaseFontSize: Boolean get() = fontSize < MAX_FONT_SIZE
@@ -81,9 +86,10 @@ data class ReaderSettings(
 
     /**
      * Restablece Texto y Página (tamaño, letra, interlineado, alineación,
-     * márgenes y modo). El tema y el eje del PDF se mantienen.
+     * márgenes y modo). El tema y los ajustes de PDF se mantienen.
      */
-    fun resetEpub(): ReaderSettings = ReaderSettings(theme = theme, pdfScrollAxis = pdfScrollAxis)
+    fun resetEpub(): ReaderSettings =
+        ReaderSettings(theme = theme, pdfScrollAxis = pdfScrollAxis, pdfApplyTheme = pdfApplyTheme)
 
     companion object {
         const val MIN_FONT_SIZE = 0.75

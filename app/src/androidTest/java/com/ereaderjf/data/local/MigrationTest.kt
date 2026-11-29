@@ -14,8 +14,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Comprueba que las migraciones conservan los datos (1 → 2, 2 → 3, 3 → 4 y
- * las cadenas completas desde la v1) y que ajustes por libro, marcadores y
+ * Comprueba que las migraciones conservan los datos (1 → 2, 2 → 3, 3 → 4,
+ * 4 → 5 y las cadenas completas desde la v1) y que ajustes por libro, marcadores y
  * resaltados se borran en cascada con su libro.
  *
  * ⚠️ Ejecutar SOLO en un emulador: `connectedAndroidTest` desinstala la app al
@@ -264,6 +264,64 @@ class MigrationTest {
             // Lo del otro libro no se toca.
             assertEquals(1, bookmarks.observeForBook(2).first().size)
             assertEquals(1, highlights.observeForBook(2).first().size)
+        }
+    }
+
+    @Test
+    fun migrate4To5_keepsBookSettingsAndEnablesPdfTheme() {
+        helper.createDatabase(TEST_DB, 4).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress, lastOpenedAt) VALUES " +
+                    "(1, 'Manual', '', 'PDF', '/books/m.pdf', NULL, 'hash-m', 1, NULL, 0.3, 5)",
+            )
+            db.execSQL(
+                "INSERT INTO book_reader_settings (bookId, fontSize, fontFamily, lineHeight, " +
+                    "pageMargins, textAlign, readingMode, pdfScrollAxis) VALUES " +
+                    "(1, 1.5, NULL, 1.4, 'NARROW', 'JUSTIFY', 'SCROLL', 'HORIZONTAL')",
+            )
+            db.execSQL(
+                "INSERT INTO bookmarks (id, bookId, locatorJson, chapterTitle, progression, createdAt) " +
+                    "VALUES (7, 1, '{}', 'Tema 2', 0.5, 10)",
+            )
+        }
+
+        // Valida la columna nueva (tipo, NOT NULL y DEFAULT 1) contra 5.json.
+        helper.runMigrationsAndValidate(TEST_DB, 5, true, MIGRATION_4_5).close()
+
+        withRoomDatabase { database ->
+            val settings = database.bookReaderSettingsDao().get(1)
+            assertEquals(true, settings?.pdfApplyTheme)
+            // El resto de valores no se toca.
+            assertEquals(1.5, settings?.fontSize)
+            assertEquals(1.4, settings?.lineHeight)
+            assertEquals("JUSTIFY", settings?.textAlign)
+            assertEquals("HORIZONTAL", settings?.pdfScrollAxis)
+            assertEquals("Manual", database.bookDao().findById(1)?.title)
+            assertEquals(7L, database.bookmarkDao().observeForBook(1).first().single().id)
+        }
+    }
+
+    @Test
+    fun migrate1To5_runsAllMigrationsInOrder() {
+        helper.createDatabase(TEST_DB, 1).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress) VALUES " +
+                    "(1, 'Desde la v1', '', 'PDF', '/books/v1.pdf', NULL, " +
+                    "'hash-v1', 500, '{\"href\":\"v1.pdf\"}', 0.1)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 5, true, *ALL_MIGRATIONS).close()
+
+        withRoomDatabase { database ->
+            val book = database.bookDao().findById(1)
+            assertEquals("Desde la v1", book?.title)
+            assertEquals(500L, book?.lastOpenedAt)
+            assertNull(database.bookReaderSettingsDao().get(1))
+            assertTrue(database.bookmarkDao().observeForBook(1).first().isEmpty())
+            assertTrue(database.highlightDao().observeForBook(1).first().isEmpty())
         }
     }
 

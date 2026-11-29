@@ -2,6 +2,7 @@ package com.ereaderjf.data.preferences
 
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.ereaderjf.domain.model.EpubReadingMode
@@ -31,6 +32,10 @@ internal object ReaderPreferenceKeys {
     val PAGE_MARGINS = stringPreferencesKey("epub_page_margins")
     val TEXT_ALIGN = stringPreferencesKey("epub_text_align")
     val READING_MODE = stringPreferencesKey("epub_reading_mode")
+
+    // Fase 7
+    /** Ausente = activado (el tema también se aplica a los PDF). */
+    val PDF_APPLY_THEME = booleanPreferencesKey("pdf_apply_theme")
 }
 
 /**
@@ -51,6 +56,7 @@ internal fun MutablePreferences.putTextAndPage(settings: ReaderSettings) {
     this[ReaderPreferenceKeys.TEXT_ALIGN] = settings.textAlign.name
     this[ReaderPreferenceKeys.READING_MODE] = settings.readingMode.name
     this[ReaderPreferenceKeys.PDF_SCROLL_AXIS] = settings.pdfScrollAxis.name
+    this[ReaderPreferenceKeys.PDF_APPLY_THEME] = settings.pdfApplyTheme
 }
 
 /**
@@ -71,4 +77,5 @@ internal fun Preferences.toReaderSettings(): ReaderSettings = ReaderSettings(
     pageMargins = PageMargins.fromName(this[ReaderPreferenceKeys.PAGE_MARGINS]),
     textAlign = ReaderTextAlign.fromName(this[ReaderPreferenceKeys.TEXT_ALIGN]),
     readingMode = EpubReadingMode.fromName(this[ReaderPreferenceKeys.READING_MODE]),
+    pdfApplyTheme = this[ReaderPreferenceKeys.PDF_APPLY_THEME] ?: true,
 )

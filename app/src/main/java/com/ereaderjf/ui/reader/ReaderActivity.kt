@@ -4,9 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
 import android.view.ActionMode
+import android.view.View
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -25,6 +28,8 @@ import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.domain.model.effectiveReaderSettings
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Navigator
@@ -172,6 +177,7 @@ class ReaderActivity : FragmentActivity() {
             onReadingModeSelected = viewModel::setReadingMode,
             onThemeSelected = viewModel::setTheme,
             onPdfScrollAxisSelected = viewModel::setPdfScrollAxis,
+            onPdfApplyThemeChanged = viewModel::setPdfApplyTheme,
             onRestoreOriginal = viewModel::restoreOriginalValues,
             onApplyToAll = viewModel::applyToAllBooks,
             onUseGeneral = viewModel::useGeneralSettings,
@@ -262,6 +268,7 @@ class ReaderActivity : FragmentActivity() {
 
         registerTapListeners(navigator)
         bindHighlights(navigator)
+        bindPdfTheme(navigator)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -290,6 +297,47 @@ class ReaderActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Tema en PDF: filtro de color sobre la vista del navigator, en una capa
+     * hardware. Se aplica en vivo (sin recargar el documento ni perder la
+     * página) y se rehace solo cuando cambia el tema o el interruptor del libro.
+     *
+     * Se usa la vista pública del navigator (`publicationView`) y no el modo
+     * noche del visor (`PDFView.setNightMode`), que solo invierte colores y
+     * está dentro del fragment interno de Readium.
+     */
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun bindPdfTheme(navigator: Navigator) {
+        if (navigator !is PdfNavigatorFragment<*, *>) return
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.settings
+                    .map { settings -> if (settings.pdfApplyTheme) settings.theme else null }
+                    .distinctUntilChanged()
+                    .collect { theme ->
+                        // En STARTED la vista ya existe, también tras girar la pantalla.
+                        val view = navigator.view ?: return@collect
+                        applyPdfThemeFilter(view, theme?.let(::pdfThemeMatrix))
+                    }
+            }
+        }
+    }
+
+    /**
+     * `LAYER_TYPE_HARDWARE` con un `Paint` filtrado: la vista se dibuja en una
+     * textura y se compone con la matriz en la GPU. Sin matriz (tema claro o
+     * interruptor apagado) se quita la capa para no gastar memoria de más.
+     */
+    private fun applyPdfThemeFilter(view: View, matrix: FloatArray?) {
+        if (matrix == null) {
+            view.setLayerType(View.LAYER_TYPE_NONE, null)
+        } else {
+            val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) }
+            view.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
         }
     }
 

@@ -230,4 +230,12 @@ class ReaderSettingsTest {
     fun `normal margins keep readium default factor`() {
         assertEquals(1.0, PageMargins.NORMAL.factor, 0.0)
     }
+
+    @Test
+    fun `pdf theme is on by default and reset keeps it`() {
+        assertTrue(ReaderSettings().pdfApplyTheme)
+        val off = ReaderSettings(pdfApplyTheme = false, fontSize = 1.5)
+        assertFalse(off.resetEpub().pdfApplyTheme)
+        assertEquals(ReaderSettings.DEFAULT_FONT_SIZE, off.resetEpub().fontSize, 0.0)
+    }
 }
