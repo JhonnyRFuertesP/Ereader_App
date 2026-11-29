@@ -12,6 +12,13 @@
     <string name="format_epub">EPUB</string>
     <string name="format_pdf">PDF</string>
 
+    <string name="opening_book">Abriendo…</string>
+    <string name="reading_progress">%1$d %%</string>
+    <string name="reader_error_book_not_found">El libro ya no está en la biblioteca.</string>
+    <string name="reader_error_file_not_found">No se encuentra el archivo del libro.</string>
+    <string name="reader_error_open">No se pudo abrir el libro. Puede estar dañado o protegido.</string>
+    <string name="reader_error_unknown">No se pudo abrir el libro.</string>
+
     <string name="import_error_duplicate">Ese libro ya está en la biblioteca.</string>
     <string name="import_error_unsupported_format">Formato no soportado. Solo se aceptan EPUB y PDF.</string>
     <string name="import_error_copy">No se pudo copiar el archivo seleccionado.</string>

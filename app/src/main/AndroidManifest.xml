@@ -24,6 +24,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Lector: no se exporta porque solo lo abre la biblioteca con el id del libro. -->
+        <activity
+            android:name=".ui.reader.ReaderActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EreaderJF" />
     </application>
 
 </manifest>

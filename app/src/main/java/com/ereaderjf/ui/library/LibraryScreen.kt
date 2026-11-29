@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import coil.compose.AsyncImage
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.Book
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.reader.progressToPercent
 import com.ereaderjf.ui.theme.EreaderJFTheme
 import java.io.File
 
@@ -54,6 +56,7 @@ import java.io.File
 fun LibraryScreen(
     uiState: LibraryUiState,
     onImportBook: (Uri) -> Unit,
+    onOpenBook: (Long) -> Unit,
     onErrorShown: () -> Unit,
 ) {
     val launcher = rememberLauncherForActivityResult(
@@ -69,6 +72,7 @@ fun LibraryScreen(
         onImportClick = {
             launcher.launch(arrayOf("application/epub+zip", "application/pdf"))
         },
+        onOpenBook = onOpenBook,
         onErrorShown = onErrorShown,
     )
 }
@@ -78,6 +82,7 @@ fun LibraryScreen(
 private fun LibraryContent(
     uiState: LibraryUiState,
     onImportClick: () -> Unit,
+    onOpenBook: (Long) -> Unit,
     onErrorShown: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -119,12 +124,33 @@ private fun LibraryContent(
                 }
             }
 
+            if (uiState.isOpeningBook) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.opening_book),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+
             if (uiState.books.isEmpty() && !uiState.isImporting) {
                 EmptyLibrary(modifier = Modifier.weight(1f))
             } else {
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(uiState.books, key = { it.id }) { book ->
-                        BookRow(book = book)
+                        BookRow(
+                            book = book,
+                            enabled = !uiState.isOpeningBook,
+                            onClick = { onOpenBook(book.id) },
+                        )
                         HorizontalDivider()
                     }
                 }
@@ -148,10 +174,15 @@ private fun EmptyLibrary(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BookRow(book: Book) {
+private fun BookRow(
+    book: Book,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -180,6 +211,11 @@ private fun BookRow(book: Book) {
             )
             Text(
                 text = book.format.label(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.reading_progress, progressToPercent(book.progress)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -223,6 +259,7 @@ private fun LibraryContentPreview() {
                 ),
             ),
             onImportClick = {},
+            onOpenBook = {},
             onErrorShown = {},
         )
     }

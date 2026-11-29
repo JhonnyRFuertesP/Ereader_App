@@ -19,6 +19,17 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE fileHash = :fileHash LIMIT 1")
     suspend fun findByHash(fileHash: String): BookEntity?
 
+    @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): BookEntity?
+
+    /**
+     * Guarda la posición de lectura. El porcentaje se deriva de
+     * `totalProgression` y se escribe a la vez para que la biblioteca no tenga
+     * que abrir la publicación solo para mostrarlo.
+     */
+    @Query("UPDATE books SET lastLocatorJson = :locatorJson, progress = :progress WHERE id = :id")
+    suspend fun updateReadingPosition(id: Long, locatorJson: String, progress: Float)
+
     /**
      * Los más recientes primero. El `Flow` hace que la biblioteca se actualice
      * sola cuando el importador inserta un libro.

@@ -9,6 +9,9 @@ import com.ereaderjf.R
 import com.ereaderjf.data.repository.BookRepository
 import com.ereaderjf.reader.ImportErrorReason
 import com.ereaderjf.reader.ImportException
+import com.ereaderjf.reader.ReaderErrorReason
+import com.ereaderjf.reader.ReaderException
+import com.ereaderjf.reader.ReaderRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +20,7 @@ import kotlinx.coroutines.launch
 
 class LibraryViewModel(
     private val repository: BookRepository,
+    private val readerRepository: ReaderRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LibraryUiState())
@@ -51,6 +55,41 @@ class LibraryViewModel(
         }
     }
 
+    /**
+     * Abre la publicación antes de lanzar el lector.
+     *
+     * Así el lector recibe solo el `bookId` y puede montar su navigator al
+     * instante; si el libro no se puede abrir, el error se ve aquí y no se
+     * llega a abrir una pantalla rota.
+     */
+    fun openBook(bookId: Long) {
+        if (_uiState.value.isOpeningBook) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isOpeningBook = true, errorMessageRes = null) }
+
+            val result = readerRepository.open(bookId)
+
+            val errorRes = result.exceptionOrNull()?.let { exception ->
+                (exception as? ReaderException)?.reason?.toMessageRes()
+                    ?: R.string.reader_error_unknown
+            }
+
+            _uiState.update {
+                it.copy(
+                    isOpeningBook = false,
+                    bookToOpen = if (result.isSuccess) bookId else null,
+                    errorMessageRes = errorRes,
+                )
+            }
+        }
+    }
+
+    /** La Activity ya lanzó el lector; se limpia el evento para no repetirlo. */
+    fun consumeBookToOpen() {
+        _uiState.update { it.copy(bookToOpen = null) }
+    }
+
     fun consumeError() {
         _uiState.update { it.copy(errorMessageRes = null) }
     }
@@ -65,9 +104,19 @@ class LibraryViewModel(
         ImportErrorReason.UNKNOWN -> R.string.import_error_unknown
     }
 
+    private fun ReaderErrorReason.toMessageRes(): Int = when (this) {
+        ReaderErrorReason.BOOK_NOT_FOUND -> R.string.reader_error_book_not_found
+        ReaderErrorReason.FILE_NOT_FOUND -> R.string.reader_error_file_not_found
+        ReaderErrorReason.OPEN_FAILED -> R.string.reader_error_open
+        ReaderErrorReason.UNKNOWN -> R.string.reader_error_unknown
+    }
+
     companion object {
-        fun factory(repository: BookRepository) = viewModelFactory {
-            initializer { LibraryViewModel(repository) }
+        fun factory(
+            repository: BookRepository,
+            readerRepository: ReaderRepository,
+        ) = viewModelFactory {
+            initializer { LibraryViewModel(repository, readerRepository) }
         }
     }
 }

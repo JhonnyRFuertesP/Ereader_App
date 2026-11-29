@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Contenedor donde ReaderActivity añade el navigator de Readium.
+
+  Los navigators de Readium son Fragments, no composables, así que el lector
+  necesita este hueco en un layout XML clásico.
+-->
+<androidx.fragment.app.FragmentContainerView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/reader_fragment_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />

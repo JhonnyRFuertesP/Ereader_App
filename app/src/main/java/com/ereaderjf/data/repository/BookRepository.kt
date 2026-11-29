@@ -22,4 +22,8 @@ class BookRepository(
         .map { entities -> entities.map { it.toDomain() } }
 
     suspend fun importBook(uri: Uri): Result<Book> = importer.import(uri)
+
+    suspend fun saveReadingPosition(bookId: Long, locatorJson: String, progress: Float) {
+        bookDao.updateReadingPosition(bookId, locatorJson, progress)
+    }
 }
