@@ -6,17 +6,21 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * Base de datos local. Versión 1 porque es la primera que se crea en el
- * proyecto (la Fase 1 nunca llegó a incluir Room en el código).
+ * Base de datos local.
  *
- * `exportSchema = false` evita tener que configurar la carpeta de esquemas
- * mientras la app no esté publicada. Cuando cambie el esquema habrá que subir
- * `version` y añadir una migración (o un fallback destructivo explícito).
+ * Historial de versiones (las migraciones están en `Migrations.kt`):
+ * - 1: tabla `books` inicial.
+ * - 2: columna `lastOpenedAt` para ordenar por "leídos recientemente".
+ *
+ * `exportSchema = true`: Room guarda el esquema de cada versión en
+ * `app/schemas/` (ruta configurada en `build.gradle.kts`). Cuando cambie el
+ * esquema hay que subir `version` y añadir una migración explícita: hay datos
+ * reales en los dispositivos, así que nada de fallback destructivo.
  */
 @Database(
     entities = [BookEntity::class],
-    version = 1,
-    exportSchema = false,
+    version = 2,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
 
@@ -34,7 +38,9 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     DATABASE_NAME,
-                ).build().also { instance = it }
+                )
+                    .addMigrations(*ALL_MIGRATIONS)
+                    .build().also { instance = it }
             }
     }
 }

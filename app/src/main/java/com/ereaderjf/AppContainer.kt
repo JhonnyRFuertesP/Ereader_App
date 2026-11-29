@@ -2,6 +2,7 @@ package com.ereaderjf
 
 import android.content.Context
 import com.ereaderjf.data.local.AppDatabase
+import com.ereaderjf.data.preferences.LibraryPreferencesRepository
 import com.ereaderjf.data.preferences.ReaderPreferencesRepository
 import com.ereaderjf.data.repository.BookRepository
 import com.ereaderjf.reader.BookImporter
@@ -49,11 +50,18 @@ class AppContainer(context: Context) {
     val bookRepository: BookRepository = BookRepository(
         bookDao = database.bookDao(),
         importer = bookImporter,
+        booksDir = booksDir,
+        coversDir = coversDir,
     )
 
     val readerRepository: ReaderRepository = ReaderRepository(
         readium = readiumServices,
         bookDao = database.bookDao(),
+    )
+
+    val libraryPreferencesRepository: LibraryPreferencesRepository = LibraryPreferencesRepository(
+        context = appContext,
+        applicationScope = applicationScope,
     )
 
     val readerPreferencesRepository: ReaderPreferencesRepository = ReaderPreferencesRepository(

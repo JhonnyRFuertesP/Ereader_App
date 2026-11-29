@@ -25,4 +25,6 @@ data class Book(
     val dateAdded: Long,
     val lastLocatorJson: String? = null,
     val progress: Float = 0f,
+    /** Última vez que se abrió (epoch ms); `null` si nunca se ha abierto. */
+    val lastOpenedAt: Long? = null,
 )

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ilustración del estado vacío: estantería con tres libros y un "+".
+  Es de un solo color (se tiñe desde Compose con el color del tema); los
+  distintos tonos salen de fillAlpha, así funciona igual en claro y oscuro.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Estante -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M8,78h80v4H8z" />
+    <!-- Libro 1 -->
+    <path
+        android:fillAlpha="0.9"
+        android:fillColor="@android:color/white"
+        android:pathData="M18,34h12v44H18z" />
+    <!-- Libro 2, más alto -->
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="@android:color/white"
+        android:pathData="M32,26h14v52H32z" />
+    <!-- Libro 3, inclinado -->
+    <path
+        android:fillAlpha="0.75"
+        android:fillColor="@android:color/white"
+        android:pathData="M50,41l10,-3l11,40l-10,0z" />
+    <!-- "+" para invitar a añadir -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M80,22h-6v-6h-4v6h-6v4h6v6h4v-6h6z" />
+</vector>

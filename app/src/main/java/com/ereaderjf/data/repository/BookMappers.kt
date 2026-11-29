@@ -19,4 +19,5 @@ fun BookEntity.toDomain(): Book = Book(
     dateAdded = dateAdded,
     lastLocatorJson = lastLocatorJson,
     progress = progress,
+    lastOpenedAt = lastOpenedAt,
 )

@@ -1,15 +1,20 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="app_name">EreaderJF</string>
     <string name="untitled_book">Sin título</string>
 
-    <string name="library_title">Biblioteca</string>
     <string name="import_book">Importar libro</string>
     <string name="importing_book">Importando…</string>
+    <string name="empty_library_title">Tu biblioteca está vacía</string>
+    <string name="library_sort">Ordenar</string>
+    <string name="sort_recently_read">Leídos recientemente</string>
+    <string name="sort_recently_added">Añadidos recientemente</string>
+    <string name="sort_title">Título (A-Z)</string>
+    <string name="delete_book_title">¿Eliminar libro?</string>
+    <string name="delete_book_message">Se eliminará «%1$s» del teléfono junto con su progreso de lectura. No se puede deshacer.</string>
+    <string name="delete_book_confirm">Eliminar</string>
+    <string name="delete_book_cancel">Cancelar</string>
     <string name="empty_library">Todavía no hay libros. Pulsa «Importar libro» para añadir un EPUB o PDF.</string>
-    <string name="unknown_author" tools:ignore="Typos">Autor desconocido</string>
-    <string name="cover_of">Portada de %1$s</string>
 
-    <string name="format_epub">EPUB</string>
     <string name="format_pdf">PDF</string>
 
     <string name="opening_book">Abriendo…</string>
@@ -35,6 +40,9 @@
     <string name="reader_pdf_scroll">Desplazamiento</string>
     <string name="reader_pdf_scroll_vertical">Vertical</string>
     <string name="reader_pdf_scroll_horizontal">Horizontal</string>
+
+    <string name="book_deleted">Libro eliminado</string>
+    <string name="delete_error">No se pudo eliminar el libro.</string>
 
     <string name="import_error_duplicate">Ese libro ya está en la biblioteca.</string>
     <string name="import_error_unsupported_format">Formato no soportado. Solo se aceptan EPUB y PDF.</string>

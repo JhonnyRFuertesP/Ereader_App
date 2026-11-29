@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         LibraryViewModel.factory(
             repository = container.bookRepository,
             readerRepository = container.readerRepository,
+            libraryPreferences = container.libraryPreferencesRepository,
         )
     }
 
@@ -42,7 +43,11 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     onImportBook = viewModel::importBook,
                     onOpenBook = viewModel::openBook,
-                    onErrorShown = viewModel::consumeError,
+                    onSortOrderSelected = viewModel::setSortOrder,
+                    onDeleteRequested = viewModel::requestDelete,
+                    onDeleteConfirmed = viewModel::confirmDelete,
+                    onDeleteCancelled = viewModel::cancelDelete,
+                    onMessageShown = viewModel::consumeMessage,
                 )
             }
         }

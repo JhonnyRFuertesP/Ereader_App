@@ -50,7 +50,7 @@ Si añadiste lógica testeable (parsers, repositorios, mappers), ejecuta tambié
 ```
 com.<paquete>/
 ├── data/local/        Room: entidades (*Entity), DAOs, AppDatabase
-├── data/preferences/  DataStore: preferencias de lectura
+├── data/preferences/  DataStore: preferencias de lectura y de la biblioteca (orden)
 ├── data/repository/   Repositorios: única puerta de acceso a datos para la UI
 ├── domain/model/      Modelos puros de Kotlin (sin dependencias de Android)
 ├── reader/            Integración con Readium (abrir publicaciones, importar, Locator)
@@ -65,6 +65,20 @@ Reglas:
 - Cada pantalla tiene un `@Preview` con datos falsos.
 - Trabajo de disco o red en `Dispatchers.IO`, nunca en el hilo principal.
 - Las escrituras que deben sobrevivir al cierre de una pantalla (por ejemplo, la última posición de lectura) usan `AppContainer.applicationScope`, no `viewModelScope`.
+
+## Base de datos y migraciones
+- **Hay datos reales en los dispositivos: nunca `fallbackToDestructiveMigration`.** Cada cambio de esquema sube `version` en `AppDatabase` y añade una `Migration` explícita en `data/local/Migrations.kt` (y a `ALL_MIGRATIONS`).
+- `exportSchema = true`: Room escribe `app/schemas/com.ereaderjf.data.local.AppDatabase/<versión>.json` (opción KSP `room.schemaLocation` en `app/build.gradle.kts`, sin plugin de Room). **Esos JSON se versionan en git**; no los borres ni edites a mano.
+- La columna que añade una migración debe ser idéntica a la que Room generaría desde la entidad (mismo tipo, nulabilidad y `DEFAULT`): compara con el `createSql` del JSON nuevo. Si no coinciden, Room falla al abrir la base.
+- Historial: v1 tabla `books`; v2 `lastOpenedAt INTEGER` (nullable), rellenada con `dateAdded` en los libros que ya tenían posición guardada.
+- Test de migraciones: `app/src/androidTest/.../data/local/MigrationTest.kt` (`room-testing` + `MigrationTestHelper`, que lee los JSON como assets del androidTest).
+- ⚠️ **`connectedAndroidTest` solo en un emulador, nunca en el teléfono con datos reales**: al terminar desinstala la app y se pierden los libros importados, el progreso y las preferencias. Los agentes no lo ejecutan; lo lanza el autor.
+
+## Reglas específicas de la biblioteca
+- `LibrarySortOrder` (dominio) + `List<Book>.sortedFor(order)`: lógica pura con tests. "Leídos recientemente" pone los nunca abiertos (`lastOpenedAt == null`) al final, por fecha de importación; "Título" usa `Collator` del idioma. Siempre desempata por `id`. El orden elegido se guarda en DataStore (`library_preferences`, clave `library_sort_order`); por defecto, "Leídos recientemente".
+- `lastOpenedAt` se actualiza en `LibraryViewModel.openBook` cuando la publicación se abre bien, antes de lanzar el lector.
+- Portada ausente o que no carga → recuadro con color derivado del título (`placeholderCoverColor`, función pura con tests: tono por `hashCode`, contraste del blanco ≥ 4.5:1).
+- Borrar: pulsación larga → `AlertDialog` (el libro pendiente vive en el `UiState`) → `ReaderRepository.close()` → `BookRepository.deleteBook()`, que borra primero la fila y después el archivo y la portada (solo dentro de `filesDir/books` y `filesDir/covers`). Nunca borrar sin confirmar.
 
 ## Reglas específicas del lector
 - **Importación de archivos**: usa el selector del sistema (`ActivityResultContracts.OpenDocument`). No pidas permisos de almacenamiento (`READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`).
@@ -100,7 +114,7 @@ DRM/LCP, sincronización en la nube, OPDS, audiolibros, TTS. No los implementes 
 ## Estado y hoja de ruta
 - [x] Fase 1 (realizada realmente dentro de la Fase 2A, no antes): entorno, dependencias, paquetes, `BookEntity`, `BookDao` y `AppDatabase` con Room/KSP.
 - [x] Fase 2A: `BookImporter` (EPUB/PDF), `BookRepository` y pantalla temporal de biblioteca (lista con portada, título, autor y formato).
-- [ ] Fase 2B: biblioteca definitiva en cuadrícula de portadas con progreso y botón añadir.
+- [x] Fase 2B: biblioteca definitiva en cuadrícula de portadas con progreso, orden guardado, borrado con confirmación y migración de Room v1 → v2.
 - [x] Fase 3: `ReaderActivity` con EPUB y PDF (navigators de Readium), apertura desde la biblioteca y guardado del `Locator` con porcentaje en la lista.
 - [x] Fase 4A: controles del lector (toque central, barra superior, panel de ajustes) y preferencias de lectura con DataStore (tamaño de letra y tema claro/sepia/oscuro en EPUB; eje vertical/horizontal en PDF).
 - [ ] Fase 4B: resto de preferencias de lectura si se piden (familia de letra, márgenes, interlineado…).

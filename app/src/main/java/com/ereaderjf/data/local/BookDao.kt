@@ -30,6 +30,12 @@ interface BookDao {
     @Query("UPDATE books SET lastLocatorJson = :locatorJson, progress = :progress WHERE id = :id")
     suspend fun updateReadingPosition(id: Long, locatorJson: String, progress: Float)
 
+    @Query("UPDATE books SET lastOpenedAt = :openedAt WHERE id = :id")
+    suspend fun updateLastOpenedAt(id: Long, openedAt: Long)
+
+    @Query("DELETE FROM books WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     /**
      * Los más recientes primero. El `Flow` hace que la biblioteca se actualice
      * sola cuando el importador inserta un libro.

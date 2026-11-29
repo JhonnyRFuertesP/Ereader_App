@@ -36,6 +36,20 @@ android {
     buildFeatures {
         compose = true
     }
+    // MigrationTestHelper lee los esquemas exportados como assets del test
+    // instrumentado para poder crear una base de datos en una versión antigua.
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDir("$projectDir/schemas")
+        }
+    }
+}
+
+// Room escribe aquí un JSON por versión de la base de datos (app/schemas,
+// versionado en git). Sirve para comparar esquemas y para que
+// MigrationTestHelper pueda recrear versiones antiguas en los tests.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -54,6 +68,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.room.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 

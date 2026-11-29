@@ -21,6 +21,7 @@ class BookMappersTest {
             dateAdded = 1_700_000_000_000,
             lastLocatorJson = """{"href":"chapter1"}""",
             progress = 0.25f,
+            lastOpenedAt = 1_700_000_500_000,
         )
 
         assertEquals(
@@ -35,6 +36,7 @@ class BookMappersTest {
                 dateAdded = 1_700_000_000_000,
                 lastLocatorJson = """{"href":"chapter1"}""",
                 progress = 0.25f,
+                lastOpenedAt = 1_700_000_500_000,
             ),
             entity.toDomain(),
         )
