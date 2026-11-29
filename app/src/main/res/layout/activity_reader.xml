@@ -7,9 +7,11 @@
   sistema (android.R.id.content), así que los dos hijos se apilan ahí sin un
   FrameLayout extra. El último declarado queda encima.
 
-  El ComposeView es wrap_content a propósito: con la barra oculta mide 0 de
-  alto y no tapa ni roba toques al libro. El panel de ajustes (ModalBottomSheet)
-  se abre en su propia ventana, así que no necesita espacio aquí.
+  Los ComposeView son wrap_content a propósito: con los controles ocultos miden
+  0 de alto y no tapan ni roban toques al libro. Hay dos (barra superior y
+  barra inferior de progreso) en lugar de uno a pantalla completa por eso
+  mismo. Los paneles de ajustes e índice (ModalBottomSheet) se abren en su
+  propia ventana, así que no necesitan espacio aquí.
 -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -22,4 +24,10 @@
         android:id="@+id/reader_controls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
+
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/reader_progress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom" />
 </merge>

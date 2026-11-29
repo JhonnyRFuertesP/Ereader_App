@@ -37,6 +37,13 @@
     <string name="reader_theme_light">Claro</string>
     <string name="reader_theme_sepia">Sepia</string>
     <string name="reader_theme_dark">Oscuro</string>
+    <string name="reader_toc">Índice</string>
+    <string name="reader_toc_empty">Este libro no tiene índice</string>
+    <string name="reader_toc_untitled">Sin título</string>
+    <string name="reader_toc_pages">Páginas</string>
+    <string name="reader_page">Página %1$d</string>
+    <string name="reader_page_of">Página %1$d de %2$d</string>
+    <string name="reader_page_and_percent">%1$s · %2$s</string>
     <string name="reader_pdf_scroll">Desplazamiento</string>
     <string name="reader_pdf_scroll_vertical">Vertical</string>
     <string name="reader_pdf_scroll_horizontal">Horizontal</string>

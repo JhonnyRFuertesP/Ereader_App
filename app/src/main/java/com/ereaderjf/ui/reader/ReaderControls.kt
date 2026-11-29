@@ -59,10 +59,11 @@ import com.ereaderjf.domain.model.ReaderTheme
 import com.ereaderjf.ui.theme.EreaderJFTheme
 
 /**
- * Controles superpuestos al libro: barra superior y panel de ajustes.
+ * Controles superpuestos al libro: barra superior, panel de ajustes y panel
+ * del índice.
  *
- * Es un composable sin estado de negocio: recibe los ajustes y emite eventos.
- * Lo único que recuerda es si el panel está abierto, que es estado de UI puro
+ * Es un composable sin estado de negocio: recibe el estado y emite eventos.
+ * Lo único que recuerda es qué panel está abierto, que es estado de UI puro
  * (`rememberSaveable` lo conserva al rotar).
  */
 @Composable
@@ -71,13 +72,17 @@ fun ReaderControls(
     title: String?,
     format: BookFormat,
     settings: ReaderSettings,
+    navigation: ReaderNavigationUiState,
     onBack: () -> Unit,
     onDecreaseFontSize: () -> Unit,
     onIncreaseFontSize: () -> Unit,
     onThemeSelected: (ReaderTheme) -> Unit,
     onPdfScrollAxisSelected: (PdfScrollAxis) -> Unit,
+    onTocEntrySelected: (Int) -> Unit,
+    onPageSelected: (Int) -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showToc by rememberSaveable { mutableStateOf(false) }
 
     AnimatedVisibility(
         visible = visible,
@@ -87,7 +92,18 @@ fun ReaderControls(
         ReaderTopBar(
             title = title,
             onBack = onBack,
+            onOpenToc = { showToc = true },
             onOpenSettings = { showSettings = true },
+        )
+    }
+
+    if (showToc) {
+        ReaderTocSheet(
+            format = format,
+            navigation = navigation,
+            onDismiss = { showToc = false },
+            onEntrySelected = onTocEntrySelected,
+            onPageSelected = onPageSelected,
         )
     }
 
@@ -114,6 +130,7 @@ fun ReaderControls(
 private fun ReaderTopBar(
     title: String?,
     onBack: () -> Unit,
+    onOpenToc: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Surface(shadowElevation = 3.dp) {
@@ -134,6 +151,12 @@ private fun ReaderTopBar(
                 }
             },
             actions = {
+                IconButton(onClick = onOpenToc) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_toc),
+                        contentDescription = stringResource(R.string.reader_toc),
+                    )
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         painter = painterResource(R.drawable.ic_tune),
@@ -362,6 +385,7 @@ private fun ReaderTopBarPreview() {
         ReaderTopBar(
             title = "Don Quijote de la Mancha",
             onBack = {},
+            onOpenToc = {},
             onOpenSettings = {},
         )
     }

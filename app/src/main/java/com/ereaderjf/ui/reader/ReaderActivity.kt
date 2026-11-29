@@ -17,8 +17,6 @@ import com.ereaderjf.EreaderApplication
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.domain.model.ReaderSettings
-import com.ereaderjf.domain.model.ReaderTheme
-import com.ereaderjf.ui.theme.EreaderJFTheme
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -131,27 +129,42 @@ class ReaderActivity : FragmentActivity() {
     /**
      * Barra superior y panel de ajustes en Compose, encima del navigator.
      *
-     * El modo oscuro de los controles sigue al tema de lectura para que la
-     * barra no deslumbre sobre una página oscura.
+     * Los colores de los controles siguen al tema de lectura
+     * ([ReaderControlsTheme]): claro, sepia cálido u oscuro, para que barras y
+     * paneles casen con la página.
      */
     private fun bindControls(format: BookFormat) {
         findViewById<ComposeView>(R.id.reader_controls).setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val title by viewModel.bookTitle.collectAsStateWithLifecycle()
             val controlsVisible by viewModel.controlsVisible.collectAsStateWithLifecycle()
+            val navigation by viewModel.navigation.collectAsStateWithLifecycle()
 
-            EreaderJFTheme(darkTheme = settings.theme == ReaderTheme.DARK) {
+            ReaderControlsTheme(readerTheme = settings.theme) {
                 ReaderControls(
                     visible = controlsVisible,
                     title = title,
                     format = format,
                     settings = settings,
+                    navigation = navigation,
                     onBack = ::finish,
                     onDecreaseFontSize = viewModel::decreaseFontSize,
                     onIncreaseFontSize = viewModel::increaseFontSize,
                     onThemeSelected = viewModel::setTheme,
                     onPdfScrollAxisSelected = viewModel::setPdfScrollAxis,
+                    onTocEntrySelected = { index -> goTo(viewModel.locatorForEntry(index)) },
+                    onPageSelected = { page -> goTo(viewModel.locatorForPage(page)) },
                 )
+            }
+        }
+
+        findViewById<ComposeView>(R.id.reader_progress).setContent {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val controlsVisible by viewModel.controlsVisible.collectAsStateWithLifecycle()
+            val navigation by viewModel.navigation.collectAsStateWithLifecycle()
+
+            ReaderControlsTheme(readerTheme = settings.theme) {
+                ReaderProgressBar(visible = controlsVisible, navigation = navigation)
             }
         }
     }
@@ -187,6 +200,14 @@ class ReaderActivity : FragmentActivity() {
             }
         }
 
+        // Sin debounce, aparte del guardado: el capítulo y la página de la
+        // barra inferior y del índice se actualizan en cuanto cambia la página.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                navigator.currentLocator.collect(viewModel::onLocatorChanged)
+            }
+        }
+
         // Cambios de ajustes en vivo: el navigator se actualiza sin recrearse,
         // así que la posición de lectura se conserva.
         lifecycleScope.launch {
@@ -199,6 +220,21 @@ class ReaderActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Salto desde el índice: navega y oculta los controles para dejar ver el
+     * libro. La nueva posición se guarda sola: `go()` cambia
+     * `currentLocator` y el colector con debounce la escribe como cualquier
+     * otro cambio de página.
+     *
+     * Si el enlace no apunta a nada del libro (`locator == null`) no se hace
+     * nada: el panel se cierra y el usuario sigue donde estaba.
+     */
+    private fun goTo(locator: Locator?) {
+        if (locator == null) return
+        navigator?.go(locator)
+        viewModel.hideControls()
     }
 
     /**
