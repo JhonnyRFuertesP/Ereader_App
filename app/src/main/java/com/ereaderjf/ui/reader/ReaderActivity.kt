@@ -54,6 +54,7 @@ class ReaderActivity : FragmentActivity() {
             bookRepository = container.bookRepository,
             preferencesRepository = container.readerPreferencesRepository,
             bookSettingsRepository = container.bookReaderSettingsRepository,
+            bookmarkRepository = container.bookmarkRepository,
             applicationScope = container.applicationScope,
         )
     }
@@ -180,8 +181,12 @@ class ReaderActivity : FragmentActivity() {
                     settingsActions = settingsActions,
                     navigation = navigation,
                     onBack = ::finish,
+                    onToggleBookmark = viewModel::toggleBookmark,
                     onTocEntrySelected = { index -> goTo(viewModel.locatorForEntry(index)) },
                     onPageSelected = { page -> goTo(viewModel.locatorForPage(page)) },
+                    onBookmarkSelected = { bookmark -> goTo(viewModel.locatorForBookmark(bookmark)) },
+                    onDeleteBookmark = viewModel::deleteBookmark,
+                    onRestoreBookmark = viewModel::restoreBookmark,
                 )
             }
         }

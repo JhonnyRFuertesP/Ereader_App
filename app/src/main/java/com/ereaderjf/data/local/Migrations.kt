@@ -49,5 +49,33 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/**
+ * v3 → v4: tablas `bookmarks` y `highlights`, cada una con su índice en
+ * `bookId` (no es clave primaria, y sin índice el `ON DELETE CASCADE`
+ * recorrería la tabla entera; Room avisa si falta).
+ *
+ * SQL copiado literalmente de `schemas/.../4.json`, con el nombre real de la
+ * tabla en vez de `${TABLE_NAME}`; los índices se llaman como Room espera
+ * (`index_<tabla>_<columna>`). No se copian datos: las tablas empiezan vacías.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `bookmarks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`bookId` INTEGER NOT NULL, `locatorJson` TEXT NOT NULL, `chapterTitle` TEXT, " +
+                "`progression` REAL, `createdAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_bookmarks_bookId` ON `bookmarks` (`bookId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `highlights` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`bookId` INTEGER NOT NULL, `locatorJson` TEXT NOT NULL, `color` TEXT NOT NULL, " +
+                "`note` TEXT, `createdAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_highlights_bookId` ON `highlights` (`bookId`)")
+    }
+}
+
 /** Todas las migraciones, en orden. Las usan `AppDatabase` y los tests. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

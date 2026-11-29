@@ -3,15 +3,17 @@ package com.ereaderjf.reader.toc
 import java.io.ByteArrayOutputStream
 
 /**
- * Posición actual del lector reducida a lo que hace falta para encontrar el
- * capítulo. Se construye desde el `Locator` de Readium:
- * `href = locator.href.toString()`, `fragments = locator.locations.fragments`,
- * `position = locator.locations.position`.
+ * Posición del lector reducida a lo que hace falta para encontrar el
+ * capítulo, comparar páginas (marcadores) u ordenar. Se construye desde el
+ * `Locator` de Readium: `href = locator.href.toString()`,
+ * `fragments = locator.locations.fragments`, `position = locator.locations.position`,
+ * `progression = locator.locations.progression` (dentro del recurso, 0..1).
  */
 data class ReaderLocation(
     val href: String,
     val fragments: List<String> = emptyList(),
     val position: Int? = null,
+    val progression: Double? = null,
 )
 
 /**

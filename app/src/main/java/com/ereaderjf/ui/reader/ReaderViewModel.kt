@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ereaderjf.data.preferences.ReaderPreferencesRepository
 import com.ereaderjf.data.repository.BookReaderSettingsRepository
 import com.ereaderjf.data.repository.BookRepository
+import com.ereaderjf.data.repository.BookmarkRepository
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -17,7 +18,12 @@ import com.ereaderjf.domain.model.ReaderTheme
 import com.ereaderjf.domain.model.effectiveReaderSettings
 import com.ereaderjf.domain.model.generalAfterApplyToAll
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.Bookmark
 import com.ereaderjf.reader.ReaderRepository
+import com.ereaderjf.reader.decodeOrNull
+import com.ereaderjf.reader.isSamePage
+import com.ereaderjf.reader.sortedByBookPosition
+import com.ereaderjf.reader.toc.ReaderLocation
 import com.ereaderjf.reader.toc.ReaderToc
 import com.ereaderjf.reader.toc.findCurrentTocIndex
 import com.ereaderjf.reader.toc.readerToc
@@ -35,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.services.positions
 
@@ -51,6 +58,7 @@ class ReaderViewModel(
     private val bookRepository: BookRepository,
     private val preferencesRepository: ReaderPreferencesRepository,
     private val bookSettingsRepository: BookReaderSettingsRepository,
+    private val bookmarkRepository: BookmarkRepository,
     private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -114,6 +122,22 @@ class ReaderViewModel(
 
     private val currentLocator = MutableStateFlow<Locator?>(null)
 
+    /**
+     * Marcadores con su `Locator` ya decodificado. Se decodifica una vez por
+     * cambio en Room (no en cada página), y en un hilo de fondo. Un JSON
+     * dañado deja `locator = null`: el marcador se lista pero no se puede
+     * saltar a él ni coincide con ninguna página.
+     */
+    private val parsedBookmarks: StateFlow<List<ParsedBookmark>> = bookmarkRepository.observe(bookId)
+        .map { list ->
+            list.map { bookmark ->
+                val locator = decodeOrNull(bookmark.locatorJson) { Locator.fromJSON(JSONObject(it)) }
+                ParsedBookmark(bookmark, locator, locator?.toReaderLocation())
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** Un locator por página. Solo se calcula en PDF (ver [loadPdfPositions]). */
     private val pdfPositions = MutableStateFlow<List<Locator>>(emptyList())
 
@@ -123,8 +147,8 @@ class ReaderViewModel(
      * principal mientras el usuario pasa páginas.
      */
     val navigation: StateFlow<ReaderNavigationUiState> =
-        combine(currentLocator, pdfPositions) { locator, positions ->
-            navigationState(locator, positions.size)
+        combine(currentLocator, pdfPositions, parsedBookmarks) { locator, positions, bookmarks ->
+            navigationState(locator, positions.size, bookmarks)
         }
             .flowOn(Dispatchers.Default)
             .stateIn(
@@ -172,17 +196,39 @@ class ReaderViewModel(
     /** Destino de una página (1-based) en la lista de páginas del PDF. */
     fun locatorForPage(page: Int): Locator? = pdfPositions.value.getOrNull(page - 1)
 
-    private fun navigationState(locator: Locator?, pageCount: Int): ReaderNavigationUiState {
-        if (locator == null) {
-            return ReaderNavigationUiState(entries = toc.entries, pageCount = pageCount)
+    private fun navigationState(
+        locator: Locator?,
+        pageCount: Int,
+        bookmarks: List<ParsedBookmark>,
+    ): ReaderNavigationUiState {
+        val isPdf = opened?.format == BookFormat.PDF
+        val currentLocation = locator?.toReaderLocation()
+
+        // Ordenados por posición en el libro (lógica pura con tests) y marcando
+        // los de la página actual con la misma tolerancia que el botón.
+        val bookmarkItems = sortedByBookPosition(bookmarks, toc.readingOrder) { it.location }
+            .map { parsed ->
+                BookmarkUiItem(
+                    bookmark = parsed.bookmark,
+                    percent = parsed.bookmark.progression?.let(::totalProgressionToPercent),
+                    isOnCurrentPage = currentLocation != null && parsed.location != null &&
+                        isSamePage(parsed.location, currentLocation, isPdf),
+                )
+            }
+
+        if (locator == null || currentLocation == null) {
+            return ReaderNavigationUiState(
+                entries = toc.entries,
+                pageCount = pageCount,
+                bookmarks = bookmarkItems,
+            )
         }
 
         val currentIndex = findCurrentTocIndex(
             entries = toc.entries,
-            location = locator.toReaderLocation(),
+            location = currentLocation,
             readingOrder = toc.readingOrder,
         )
-        val isPdf = opened?.format == BookFormat.PDF
 
         return ReaderNavigationUiState(
             entries = toc.entries,
@@ -191,8 +237,49 @@ class ReaderViewModel(
             percent = locator.locations.totalProgression?.let(::totalProgressionToPercent),
             page = if (isPdf) locator.locations.position else null,
             pageCount = pageCount,
+            bookmarks = bookmarkItems,
+            currentPageBookmarked = bookmarkItems.any { it.isOnCurrentPage },
         )
     }
+
+    // --- Marcadores -----------------------------------------------------------
+
+    /**
+     * Botón de la barra: si la página actual tiene marcador(es) se borran
+     * directamente; si no, se crea uno con la posición, el capítulo y el
+     * porcentaje actuales. El JSON se serializa aquí (síncrono), como al
+     * guardar la posición, para que cerrar la publicación no le afecte.
+     */
+    fun toggleBookmark() {
+        val locator = currentLocator.value ?: return
+        val state = navigation.value
+        val onPage = state.bookmarks.filter { it.isOnCurrentPage }.map { it.bookmark }
+
+        if (onPage.isNotEmpty()) {
+            applicationScope.launch { bookmarkRepository.delete(onPage) }
+        } else {
+            val locatorJson = locator.toJSON().toString()
+            val chapterTitle = state.chapterTitle
+            val progression = locator.locations.totalProgression
+            applicationScope.launch {
+                bookmarkRepository.add(bookId, locatorJson, chapterTitle, progression)
+            }
+        }
+    }
+
+    /** Borrar desde la lista. La UI guarda el marcador para poder deshacer. */
+    fun deleteBookmark(bookmark: Bookmark) {
+        applicationScope.launch { bookmarkRepository.delete(listOf(bookmark)) }
+    }
+
+    /** "Deshacer": vuelve con su mismo `id`. */
+    fun restoreBookmark(bookmark: Bookmark) {
+        applicationScope.launch { bookmarkRepository.restore(listOf(bookmark)) }
+    }
+
+    /** `null` si el JSON está dañado: la UI no navega. */
+    fun locatorForBookmark(bookmark: Bookmark): Locator? =
+        parsedBookmarks.value.firstOrNull { it.bookmark.id == bookmark.id }?.locator
 
     // Los ajustes se escriben en applicationScope: si el usuario cambia algo y
     // sale enseguida, la escritura no debe cancelarse con el ViewModel.
@@ -280,6 +367,7 @@ class ReaderViewModel(
             bookRepository: BookRepository,
             preferencesRepository: ReaderPreferencesRepository,
             bookSettingsRepository: BookReaderSettingsRepository,
+            bookmarkRepository: BookmarkRepository,
             applicationScope: CoroutineScope,
         ) = viewModelFactory {
             initializer {
@@ -289,9 +377,17 @@ class ReaderViewModel(
                     bookRepository = bookRepository,
                     preferencesRepository = preferencesRepository,
                     bookSettingsRepository = bookSettingsRepository,
+                    bookmarkRepository = bookmarkRepository,
                     applicationScope = applicationScope,
                 )
             }
         }
     }
 }
+
+/** Marcador con su posición ya decodificada (ver `parsedBookmarks`). */
+private data class ParsedBookmark(
+    val bookmark: Bookmark,
+    val locator: Locator?,
+    val location: ReaderLocation?,
+)

@@ -4,16 +4,19 @@ import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Comprueba que las migraciones conservan los libros (1 → 2, 2 → 3 y 1 → 3
- * seguido) y que los ajustes por libro se borran en cascada con el libro.
+ * Comprueba que las migraciones conservan los datos (1 → 2, 2 → 3, 3 → 4 y
+ * las cadenas completas desde la v1) y que ajustes por libro, marcadores y
+ * resaltados se borran en cascada con su libro.
  *
  * ⚠️ Ejecutar SOLO en un emulador: `connectedAndroidTest` desinstala la app al
  * terminar y se borrarían los libros de un teléfono real.
@@ -165,6 +168,102 @@ class MigrationTest {
             assertNull(settingsDao.get(1))
             // Los ajustes de los demás libros no se tocan.
             assertEquals("SERIF", settingsDao.get(2)?.fontFamily)
+        }
+    }
+
+    @Test
+    fun migrate3To4_keepsBooksAndBookSettingsAndCreatesEmptyTables() {
+        helper.createDatabase(TEST_DB, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress, lastOpenedAt) VALUES " +
+                    "(1, 'Con ajustes', 'Autora', 'EPUB', '/books/a.epub', NULL, " +
+                    "'hash-a', 1000, NULL, 0.4, 2000)",
+            )
+            db.execSQL(
+                "INSERT INTO book_reader_settings (bookId, fontSize, fontFamily, lineHeight, " +
+                    "pageMargins, textAlign, readingMode, pdfScrollAxis) VALUES " +
+                    "(1, 1.25, 'SERIF', NULL, 'WIDE', NULL, 'PAGINATED', 'VERTICAL')",
+            )
+        }
+
+        // Valida tablas, índices y claves foráneas contra 4.json.
+        helper.runMigrationsAndValidate(TEST_DB, 4, true, MIGRATION_3_4).close()
+
+        withRoomDatabase { database ->
+            assertEquals("Con ajustes", database.bookDao().findById(1)?.title)
+            assertEquals("SERIF", database.bookReaderSettingsDao().get(1)?.fontFamily)
+            assertTrue(database.bookmarkDao().observeForBook(1).first().isEmpty())
+            assertTrue(database.highlightDao().observeForBook(1).first().isEmpty())
+        }
+    }
+
+    @Test
+    fun migrate1To4_runsAllMigrationsInOrder() {
+        helper.createDatabase(TEST_DB, 1).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress) VALUES " +
+                    "(1, 'Muy antiguo', '', 'EPUB', '/books/v1.epub', NULL, " +
+                    "'hash-v1', 500, '{\"href\":\"c1\"}', 0.75)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 4, true, *ALL_MIGRATIONS).close()
+
+        withRoomDatabase { database ->
+            val book = database.bookDao().findById(1)
+            assertEquals("Muy antiguo", book?.title)
+            assertEquals(0.75f, book?.progress)
+            assertEquals(500L, book?.lastOpenedAt)
+            assertNull(database.bookReaderSettingsDao().get(1))
+            assertTrue(database.bookmarkDao().observeForBook(1).first().isEmpty())
+        }
+    }
+
+    @Test
+    fun deletingBookDeletesItsBookmarksAndHighlights() {
+        helper.createDatabase(TEST_DB, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress, lastOpenedAt) VALUES " +
+                    "(1, 'Borrable', '', 'EPUB', '/books/e.epub', NULL, 'hash-e', 1, NULL, 0.0, NULL), " +
+                    "(2, 'Se queda', '', 'EPUB', '/books/f.epub', NULL, 'hash-f', 2, NULL, 0.0, NULL)",
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 4, true, MIGRATION_3_4).close()
+
+        withRoomDatabase { database ->
+            val bookmarks = database.bookmarkDao()
+            val highlights = database.highlightDao()
+            for (bookId in listOf(1L, 2L)) {
+                bookmarks.insert(
+                    BookmarkEntity(
+                        bookId = bookId,
+                        locatorJson = "{}",
+                        chapterTitle = "Capítulo",
+                        progression = 0.5,
+                        createdAt = 10,
+                    ),
+                )
+                highlights.insert(
+                    HighlightEntity(
+                        bookId = bookId,
+                        locatorJson = "{}",
+                        color = "YELLOW",
+                        note = null,
+                        createdAt = 10,
+                    ),
+                )
+            }
+
+            database.bookDao().deleteById(1)
+
+            assertTrue(bookmarks.observeForBook(1).first().isEmpty())
+            assertTrue(highlights.observeForBook(1).first().isEmpty())
+            // Lo del otro libro no se toca.
+            assertEquals(1, bookmarks.observeForBook(2).first().size)
+            assertEquals(1, highlights.observeForBook(2).first().size)
         }
     }
 

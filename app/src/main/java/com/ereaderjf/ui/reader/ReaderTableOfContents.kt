@@ -1,7 +1,9 @@
 package com.ereaderjf.ui.reader
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,11 +15,23 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -29,6 +43,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.Bookmark
 import com.ereaderjf.domain.model.ReaderTheme
 import com.ereaderjf.reader.toc.TocEntry
 import com.ereaderjf.ui.theme.EreaderJFTheme
@@ -40,11 +55,21 @@ private const val SCROLL_CONTEXT_ITEMS = 2
 /** A partir de este nivel ya no se sangra más, para que no se coma el ancho. */
 private const val MAX_INDENT_LEVEL = 5
 
+/** Pestañas del panel. En la Parte 2 se añadirán los resaltados (solo EPUB). */
+private enum class ReaderPanelTab(@StringRes val label: Int) {
+    TOC(R.string.reader_toc),
+    BOOKMARKS(R.string.reader_bookmarks),
+}
+
 /**
- * Panel del índice, casi a pantalla completa (90 % del alto).
+ * Panel de navegación, casi a pantalla completa (90 % del alto), con
+ * pestañas Índice | Marcadores.
  *
- * Al elegir una entrada se avisa primero (para que el libro navegue ya) y
+ * Al elegir un destino se avisa primero (para que el libro navegue ya) y
  * después se cierra el panel con su animación.
+ *
+ * El Snackbar de "Deshacer" vive DENTRO del panel: el panel es su propia
+ * ventana y taparía un Snackbar del lector.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,23 +79,69 @@ fun ReaderTocSheet(
     onDismiss: () -> Unit,
     onEntrySelected: (Int) -> Unit,
     onPageSelected: (Int) -> Unit,
+    onBookmarkSelected: (Bookmark) -> Unit,
+    onDeleteBookmark: (Bookmark) -> Unit,
+    onRestoreBookmark: (Bookmark) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var tab by rememberSaveable { mutableStateOf(ReaderPanelTab.TOC) }
+
+    val deletedMessage = stringResource(R.string.reader_bookmark_deleted)
+    val undoLabel = stringResource(R.string.reader_undo)
 
     fun selectAndClose(select: () -> Unit) {
         select()
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
+    fun deleteWithUndo(bookmark: Bookmark) {
+        onDeleteBookmark(bookmark)
+        scope.launch {
+            // Un borrado nuevo sustituye al aviso anterior.
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = deletedMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) onRestoreBookmark(bookmark)
+        }
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        ReaderTocContent(
-            format = format,
-            navigation = navigation,
-            onEntrySelected = { index -> selectAndClose { onEntrySelected(index) } },
-            onPageSelected = { page -> selectAndClose { onPageSelected(page) } },
-            modifier = Modifier.fillMaxHeight(0.9f),
-        )
+        Box(modifier = Modifier.fillMaxHeight(0.9f)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                    ReaderPanelTab.entries.forEach { entry ->
+                        Tab(
+                            selected = entry == tab,
+                            onClick = { tab = entry },
+                            text = { Text(stringResource(entry.label)) },
+                        )
+                    }
+                }
+                when (tab) {
+                    ReaderPanelTab.TOC -> ReaderTocContent(
+                        format = format,
+                        navigation = navigation,
+                        onEntrySelected = { index -> selectAndClose { onEntrySelected(index) } },
+                        onPageSelected = { page -> selectAndClose { onPageSelected(page) } },
+                    )
+
+                    ReaderPanelTab.BOOKMARKS -> BookmarkList(
+                        bookmarks = navigation.bookmarks,
+                        onSelected = { bookmark -> selectAndClose { onBookmarkSelected(bookmark) } },
+                        onDelete = ::deleteWithUndo,
+                    )
+                }
+            }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
 
@@ -89,12 +160,6 @@ private fun ReaderTocContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.reader_toc),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-        )
-
         when {
             navigation.entries.isNotEmpty() -> TocList(
                 entries = navigation.entries,

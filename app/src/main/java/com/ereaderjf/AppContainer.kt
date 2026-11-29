@@ -6,6 +6,7 @@ import com.ereaderjf.data.preferences.LibraryPreferencesRepository
 import com.ereaderjf.data.preferences.ReaderPreferencesRepository
 import com.ereaderjf.data.repository.BookReaderSettingsRepository
 import com.ereaderjf.data.repository.BookRepository
+import com.ereaderjf.data.repository.BookmarkRepository
 import com.ereaderjf.reader.BookImporter
 import com.ereaderjf.reader.ReaderRepository
 import com.ereaderjf.reader.ReadiumServices
@@ -57,6 +58,10 @@ class AppContainer(context: Context) {
 
     val bookReaderSettingsRepository: BookReaderSettingsRepository = BookReaderSettingsRepository(
         dao = database.bookReaderSettingsDao(),
+    )
+
+    val bookmarkRepository: BookmarkRepository = BookmarkRepository(
+        dao = database.bookmarkDao(),
     )
 
     val readerRepository: ReaderRepository = ReaderRepository(

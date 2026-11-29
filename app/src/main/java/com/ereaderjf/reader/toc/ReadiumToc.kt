@@ -41,4 +41,5 @@ fun Locator.toReaderLocation(): ReaderLocation = ReaderLocation(
     href = href.toString(),
     fragments = locations.fragments,
     position = locations.position,
+    progression = locations.progression,
 )

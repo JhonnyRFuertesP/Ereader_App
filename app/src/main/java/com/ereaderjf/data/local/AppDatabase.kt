@@ -12,6 +12,7 @@ import androidx.room.RoomDatabase
  * - 1: tabla `books` inicial.
  * - 2: columna `lastOpenedAt` para ordenar por "leídos recientemente".
  * - 3: tabla `book_reader_settings` (ajustes de lectura por libro).
+ * - 4: tablas `bookmarks` y `highlights`, con índice en `bookId`.
  *
  * `exportSchema = true`: Room guarda el esquema de cada versión en
  * `app/schemas/` (ruta configurada en `build.gradle.kts`). Cuando cambie el
@@ -19,8 +20,13 @@ import androidx.room.RoomDatabase
  * reales en los dispositivos, así que nada de fallback destructivo.
  */
 @Database(
-    entities = [BookEntity::class, BookReaderSettingsEntity::class],
-    version = 3,
+    entities = [
+        BookEntity::class,
+        BookReaderSettingsEntity::class,
+        BookmarkEntity::class,
+        HighlightEntity::class,
+    ],
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,6 +34,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
 
     abstract fun bookReaderSettingsDao(): BookReaderSettingsDao
+
+    abstract fun bookmarkDao(): BookmarkDao
+
+    abstract fun highlightDao(): HighlightDao
 
     companion object {
         private const val DATABASE_NAME = "ereader.db"

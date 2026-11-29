@@ -37,6 +37,15 @@
     <string name="reader_theme_light">Claro</string>
     <string name="reader_theme_sepia">Sepia</string>
     <string name="reader_theme_dark">Oscuro</string>
+    <string name="reader_bookmark_add">Añadir marcador</string>
+    <string name="reader_bookmark_remove">Quitar marcador</string>
+    <string name="reader_bookmarks">Marcadores</string>
+    <string name="reader_bookmarks_empty">Todavía no hay marcadores. Pulsa el marcador de la barra superior para añadir uno.</string>
+    <string name="reader_bookmark_delete">Eliminar marcador</string>
+    <string name="reader_bookmark_deleted">Marcador eliminado</string>
+    <string name="reader_bookmark_details">%1$s · %2$s</string>
+    <string name="reader_bookmark_current_page">Página actual</string>
+    <string name="reader_undo">Deshacer</string>
     <string name="reader_toc">Índice</string>
     <string name="reader_toc_empty">Este libro no tiene índice</string>
     <string name="reader_toc_untitled">Sin título</string>

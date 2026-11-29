@@ -24,6 +24,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.Bookmark
 import com.ereaderjf.domain.model.ReaderFontFamily
 import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.ui.theme.EreaderJFTheme
@@ -47,8 +48,12 @@ fun ReaderControls(
     settingsActions: ReaderSettingsActions,
     navigation: ReaderNavigationUiState,
     onBack: () -> Unit,
+    onToggleBookmark: () -> Unit,
     onTocEntrySelected: (Int) -> Unit,
     onPageSelected: (Int) -> Unit,
+    onBookmarkSelected: (Bookmark) -> Unit,
+    onDeleteBookmark: (Bookmark) -> Unit,
+    onRestoreBookmark: (Bookmark) -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showToc by rememberSaveable { mutableStateOf(false) }
@@ -61,6 +66,8 @@ fun ReaderControls(
         ReaderTopBar(
             title = title,
             onBack = onBack,
+            isBookmarked = navigation.currentPageBookmarked,
+            onToggleBookmark = onToggleBookmark,
             onOpenToc = { showToc = true },
             onOpenSettings = { showSettings = true },
         )
@@ -73,6 +80,9 @@ fun ReaderControls(
             onDismiss = { showToc = false },
             onEntrySelected = onTocEntrySelected,
             onPageSelected = onPageSelected,
+            onBookmarkSelected = onBookmarkSelected,
+            onDeleteBookmark = onDeleteBookmark,
+            onRestoreBookmark = onRestoreBookmark,
         )
     }
 
@@ -98,6 +108,8 @@ fun ReaderControls(
 private fun ReaderTopBar(
     title: String?,
     onBack: () -> Unit,
+    isBookmarked: Boolean,
+    onToggleBookmark: () -> Unit,
     onOpenToc: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -119,6 +131,17 @@ private fun ReaderTopBar(
                 }
             },
             actions = {
+                // Relleno si la página actual ya tiene marcador; pulsar añade o quita.
+                IconButton(onClick = onToggleBookmark) {
+                    Icon(
+                        painter = painterResource(
+                            if (isBookmarked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border,
+                        ),
+                        contentDescription = stringResource(
+                            if (isBookmarked) R.string.reader_bookmark_remove else R.string.reader_bookmark_add,
+                        ),
+                    )
+                }
                 IconButton(onClick = onOpenToc) {
                     Icon(
                         painter = painterResource(R.drawable.ic_toc),
@@ -145,6 +168,8 @@ private fun ReaderTopBarPreview() {
         ReaderTopBar(
             title = "Don Quijote de la Mancha",
             onBack = {},
+            isBookmarked = true,
+            onToggleBookmark = {},
             onOpenToc = {},
             onOpenSettings = {},
         )
