@@ -4,21 +4,30 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.commitNow
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ereaderjf.EreaderApplication
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.ReaderSettings
+import com.ereaderjf.domain.model.ReaderTheme
+import com.ereaderjf.ui.theme.EreaderJFTheme
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import org.readium.r2.navigator.Navigator
+import org.readium.r2.navigator.OverflowableNavigator
+import org.readium.r2.navigator.VisualNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.pdf.PdfNavigatorFragment
+import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 
@@ -44,11 +53,20 @@ class ReaderActivity : FragmentActivity() {
             bookId = bookId,
             readerRepository = container.readerRepository,
             bookRepository = container.bookRepository,
+            preferencesRepository = container.readerPreferencesRepository,
             applicationScope = container.applicationScope,
         )
     }
 
     private var navigator: Navigator? = null
+
+    /**
+     * Últimos ajustes que tiene el navigator (los iniciales de la factory o los
+     * últimos enviados). Sirve para no llamar a `submitPreferences` si nada
+     * cambió: el `StateFlow` reemite su valor cada vez que la Activity vuelve
+     * a STARTED.
+     */
+    private var appliedSettings: ReaderSettings? = null
 
     /**
      * Se cierra por falta de publicación (el proceso murió y vivía en memoria).
@@ -63,8 +81,17 @@ class ReaderActivity : FragmentActivity() {
 
         // La factory tiene que estar puesta ANTES de super.onCreate(): ahí es
         // donde el FragmentManager intenta recrear los fragments restaurados.
+        //
+        // Las preferencias iniciales salen de `settings.value`. No hay riesgo de
+        // pintar con un tema equivocado al recrear la Activity tras morir el
+        // proceso: ese caso es justo el de "publicación no disponible"
+        // (super.onCreate(null) + finish), que no muestra ningún libro. En una
+        // apertura normal, DataStore ya cargó mientras la biblioteca abría la
+        // publicación (`SharingStarted.Eagerly`).
         supportFragmentManager.fragmentFactory = if (opened != null) {
-            createNavigatorFactory(opened)
+            val initialSettings = container.readerPreferencesRepository.settings.value
+            appliedSettings = initialSettings
+            createNavigatorFactory(opened, initialSettings)
         } else {
             createDummyNavigatorFactory()
         }
@@ -98,6 +125,35 @@ class ReaderActivity : FragmentActivity() {
         }
 
         bindNavigator()
+        bindControls(opened.format)
+    }
+
+    /**
+     * Barra superior y panel de ajustes en Compose, encima del navigator.
+     *
+     * El modo oscuro de los controles sigue al tema de lectura para que la
+     * barra no deslumbre sobre una página oscura.
+     */
+    private fun bindControls(format: BookFormat) {
+        findViewById<ComposeView>(R.id.reader_controls).setContent {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val title by viewModel.bookTitle.collectAsStateWithLifecycle()
+            val controlsVisible by viewModel.controlsVisible.collectAsStateWithLifecycle()
+
+            EreaderJFTheme(darkTheme = settings.theme == ReaderTheme.DARK) {
+                ReaderControls(
+                    visible = controlsVisible,
+                    title = title,
+                    format = format,
+                    settings = settings,
+                    onBack = ::finish,
+                    onDecreaseFontSize = viewModel::decreaseFontSize,
+                    onIncreaseFontSize = viewModel::increaseFontSize,
+                    onThemeSelected = viewModel::setTheme,
+                    onPdfScrollAxisSelected = viewModel::setPdfScrollAxis,
+                )
+            }
+        }
     }
 
     /**
@@ -121,6 +177,8 @@ class ReaderActivity : FragmentActivity() {
             ?: return
         this.navigator = navigator
 
+        registerTapListeners(navigator)
+
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 navigator.currentLocator
@@ -128,6 +186,43 @@ class ReaderActivity : FragmentActivity() {
                     .collect { locator -> viewModel.savePosition(locator) }
             }
         }
+
+        // Cambios de ajustes en vivo: el navigator se actualiza sin recrearse,
+        // así que la posición de lectura se conserva.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.settings.collect { settings ->
+                    if (settings != appliedSettings) {
+                        navigator.submitSettings(settings)
+                        appliedSettings = settings
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Readium pregunta a los listeners en el orden en que se añadieron y se
+     * detiene en el primero que devuelve `true`. Por eso el del centro va
+     * PRIMERO: en el límite exacto entre centro y borde gana el centro y no se
+     * pasa página por accidente.
+     */
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun registerTapListeners(navigator: Navigator) {
+        if (navigator !is VisualNavigator || navigator !is OverflowableNavigator) return
+
+        navigator.addInputListener(
+            CenterTapListener(navigator, onCenterTap = viewModel::toggleControls),
+        )
+        // En PDF no pasa página con toques: Pdfium siempre se declara en modo
+        // scroll y el adapter ignora los toques en ese modo. Se pasa deslizando.
+        navigator.addInputListener(
+            DirectionalNavigationAdapter(
+                navigator = navigator,
+                horizontalEdgeThresholdPercent = EDGE_THRESHOLD_PERCENT,
+                minimumHorizontalEdgeSize = MINIMUM_EDGE_SIZE,
+            ),
+        )
     }
 
     override fun onStop() {

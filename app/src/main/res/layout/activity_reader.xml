@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Contenedor donde ReaderActivity añade el navigator de Readium.
+  Lector: el navigator de Readium (un Fragment) ocupa toda la pantalla y los
+  controles de Compose van encima.
 
-  Los navigators de Readium son Fragments, no composables, así que el lector
-  necesita este hueco en un layout XML clásico.
+  Raíz <merge>: setContentView ya mete el layout dentro de un FrameLayout del
+  sistema (android.R.id.content), así que los dos hijos se apilan ahí sin un
+  FrameLayout extra. El último declarado queda encima.
+
+  El ComposeView es wrap_content a propósito: con la barra oculta mide 0 de
+  alto y no tapa ni roba toques al libro. El panel de ajustes (ModalBottomSheet)
+  se abre en su propia ventana, así que no necesita espacio aquí.
 -->
-<androidx.fragment.app.FragmentContainerView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/reader_fragment_container"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent" />
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/reader_fragment_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/reader_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</merge>

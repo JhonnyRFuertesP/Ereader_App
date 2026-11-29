@@ -19,6 +19,23 @@
     <string name="reader_error_open">No se pudo abrir el libro. Puede estar dañado o protegido.</string>
     <string name="reader_error_unknown">No se pudo abrir el libro.</string>
 
+    <string name="reader_back">Volver</string>
+    <string name="reader_settings">Ajustes de lectura</string>
+    <string name="reader_font_size">Tamaño de letra</string>
+    <string name="reader_font_size_value">%1$d %%</string>
+    <string name="reader_font_decrease">Reducir letra</string>
+    <string name="reader_font_increase">Aumentar letra</string>
+    <string name="reader_font_decrease_label">A−</string>
+    <string name="reader_font_increase_label">A+</string>
+    <string name="reader_theme">Tema</string>
+    <string name="reader_theme_sample">Aa</string>
+    <string name="reader_theme_light">Claro</string>
+    <string name="reader_theme_sepia">Sepia</string>
+    <string name="reader_theme_dark">Oscuro</string>
+    <string name="reader_pdf_scroll">Desplazamiento</string>
+    <string name="reader_pdf_scroll_vertical">Vertical</string>
+    <string name="reader_pdf_scroll_horizontal">Horizontal</string>
+
     <string name="import_error_duplicate">Ese libro ya está en la biblioteca.</string>
     <string name="import_error_unsupported_format">Formato no soportado. Solo se aceptan EPUB y PDF.</string>
     <string name="import_error_copy">No se pudo copiar el archivo seleccionado.</string>

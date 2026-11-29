@@ -29,7 +29,7 @@ Si añadiste lógica testeable (parsers, repositorios, mappers), ejecuta tambié
 ## Stack (no cambiar sin preguntar)
 - Kotlin + Jetpack Compose + Material 3. Dos Activities: `MainActivity` (biblioteca, Compose) y `ReaderActivity` (lector, `FragmentActivity` porque los navigators de Readium son Fragments).
 - Navegación: Navigation Compose.
-- Persistencia: Room con KSP. Preferencias de lectura: DataStore.
+- Persistencia: Room con KSP. Preferencias de lectura: DataStore (`datastore-preferences`).
 - Imágenes: Coil.
 - Lectura: Readium Kotlin Toolkit 3.x (`readium-shared`, `readium-streamer`, `readium-navigator`; PDF con `readium-adapter-pdfium`).
 - Asincronía: corrutinas y `Flow`. Nada de `LiveData`, RxJava ni `GlobalScope`.
@@ -50,11 +50,12 @@ Si añadiste lógica testeable (parsers, repositorios, mappers), ejecuta tambié
 ```
 com.<paquete>/
 ├── data/local/        Room: entidades (*Entity), DAOs, AppDatabase
+├── data/preferences/  DataStore: preferencias de lectura
 ├── data/repository/   Repositorios: única puerta de acceso a datos para la UI
 ├── domain/model/      Modelos puros de Kotlin (sin dependencias de Android)
 ├── reader/            Integración con Readium (abrir publicaciones, importar, Locator)
 ├── ui/library/        Pantalla de biblioteca (Screen + ViewModel + UiState)
-├── ui/reader/         Lector: ReaderActivity + ReaderViewModel + factories del navigator
+├── ui/reader/         Lector: ReaderActivity + ReaderViewModel + factories del navigator + controles
 └── ui/theme/          Tema Material 3 (claro / sepia / oscuro)
 ```
 Reglas:
@@ -75,6 +76,9 @@ Reglas:
 - **Publicación abierta antes de navegar**: `ReaderRepository.open(bookId)` la abre desde la biblioteca y la guarda en memoria; el lector solo recibe el `bookId`. Se cierra en `ReaderViewModel.onCleared()`.
 - **Guardado de posición**: se observa `navigator.currentLocator` con `repeatOnLifecycle(STARTED)` + `debounce(1000)`, y se guarda otra vez en `onStop` por si el usuario sale antes de que el debounce dispare. El JSON del `Locator` se serializa antes de lanzar la escritura, para que cerrar la `Publication` no pueda afectarla.
 - Cierra la `Publication` (`publication.close()`) cuando el lector se destruya.
+- **Preferencias de lectura**: `ReaderPreferencesRepository` guarda en DataStore solo nuestros valores (`epub_font_size`, `epub_theme`, `pdf_scroll_axis`), no el JSON de Readium; al leer se normalizan con `ReaderSettings` (valores desconocidos → por defecto). `settings` es un `StateFlow` con `SharingStarted.Eagerly` en `applicationScope`. `ReaderPreferencesMapping.kt` los traduce a `EpubPreferences` (tema + `backgroundColor`/`textColor` propios, porque los colores de `Theme` de Readium son fijos) y `PdfiumPreferences` (`fit = null`). Se pasan como `initialPreferences` al crear la factory y los cambios en vivo llegan con `submitPreferences` desde `repeatOnLifecycle(STARTED)`, solo si difieren de los ya aplicados.
+- **Toques**: se registra PRIMERO `CenterTapListener` (tercio central, límites inclusivos → muestra/oculta la barra) y DESPUÉS `DirectionalNavigationAdapter` (bordes de 1/3, mínimo 0 px). Readium para en el primer listener que devuelve `true`, así que en el límite exacto gana el centro. `isCenterTap` repite las mismas expresiones que el adapter para que los `Double` de los límites coincidan. En PDF el adapter no pasa página con toques (Pdfium siempre declara `scroll = true`); se pasa deslizando.
+- **Controles**: `activity_reader.xml` (raíz `<merge>`) apila el `FragmentContainerView` y un `ComposeView` `wrap_content` encima, que con la barra oculta mide 0 y no roba toques. Barra superior Material 3 con fade+expand y panel `ModalBottomSheet` (EPUB: letra y tema; PDF: eje de desplazamiento). Iconos como vectores propios en `res/drawable`, sin `material-icons`.
 - Los errores de apertura/importación se muestran al usuario con un mensaje claro; nunca uses `!!` ni `getOrThrow()` sin manejar el fallo.
 
 ## Forma de trabajar
@@ -98,7 +102,8 @@ DRM/LCP, sincronización en la nube, OPDS, audiolibros, TTS. No los implementes 
 - [x] Fase 2A: `BookImporter` (EPUB/PDF), `BookRepository` y pantalla temporal de biblioteca (lista con portada, título, autor y formato).
 - [ ] Fase 2B: biblioteca definitiva en cuadrícula de portadas con progreso y botón añadir.
 - [x] Fase 3: `ReaderActivity` con EPUB y PDF (navigators de Readium), apertura desde la biblioteca y guardado del `Locator` con porcentaje en la lista.
-- [ ] Fase 4: preferencias de lectura (tamaño de letra, tema claro/sepia/oscuro).
+- [x] Fase 4A: controles del lector (toque central, barra superior, panel de ajustes) y preferencias de lectura con DataStore (tamaño de letra y tema claro/sepia/oscuro en EPUB; eje vertical/horizontal en PDF).
+- [ ] Fase 4B: resto de preferencias de lectura si se piden (familia de letra, márgenes, interlineado…).
 - [ ] Fase 5: soporte CBZ.
 
 Actualiza esta lista cuando termines una fase.

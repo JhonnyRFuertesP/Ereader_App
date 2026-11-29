@@ -3,8 +3,12 @@ package com.ereaderjf.ui.reader
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentFactory
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.reader.OpenedBook
 import org.readium.adapter.pdfium.navigator.PdfiumEngineProvider
+import org.readium.adapter.pdfium.navigator.PdfiumPreferences
+import org.readium.adapter.pdfium.navigator.PdfiumSettings
+import org.readium.r2.navigator.Navigator
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.pdf.PdfNavigatorFactory
@@ -18,16 +22,45 @@ import org.readium.r2.shared.ExperimentalReadiumApi
  * Los navigators tienen el constructor `internal`, así que no se pueden crear
  * a mano: se añade la *clase* al contenedor y es la factory quien construye la
  * instancia con la publicación y la posición inicial.
+ *
+ * Los ajustes se pasan ya como preferencias iniciales para que el libro se
+ * pinte directamente con el tema y la letra elegidos (sin parpadeo). Los
+ * cambios posteriores llegan con `submitPreferences` desde la Activity.
  */
 @OptIn(ExperimentalReadiumApi::class)
-fun createNavigatorFactory(opened: OpenedBook): FragmentFactory =
+fun createNavigatorFactory(opened: OpenedBook, settings: ReaderSettings): FragmentFactory =
     when (opened.format) {
         BookFormat.EPUB -> EpubNavigatorFactory(opened.publication)
-            .createFragmentFactory(initialLocator = opened.initialLocator)
+            .createFragmentFactory(
+                initialLocator = opened.initialLocator,
+                initialPreferences = settings.toEpubPreferences(),
+            )
 
         BookFormat.PDF -> PdfNavigatorFactory(opened.publication, PdfiumEngineProvider())
-            .createFragmentFactory(initialLocator = opened.initialLocator)
+            .createFragmentFactory(
+                initialLocator = opened.initialLocator,
+                initialPreferences = settings.toPdfiumPreferences(),
+            )
     }
+
+/**
+ * Aplica los ajustes a un navigator ya creado (cambios en vivo).
+ *
+ * El cast del PDF es seguro: solo creamos `PdfNavigatorFragment` con
+ * [PdfiumEngineProvider], así que sus tipos genéricos son siempre los de Pdfium.
+ */
+@OptIn(ExperimentalReadiumApi::class)
+fun Navigator.submitSettings(settings: ReaderSettings) {
+    when (this) {
+        is EpubNavigatorFragment -> submitPreferences(settings.toEpubPreferences())
+
+        is PdfNavigatorFragment<*, *> -> {
+            @Suppress("UNCHECKED_CAST")
+            (this as PdfNavigatorFragment<PdfiumSettings, PdfiumPreferences>)
+                .submitPreferences(settings.toPdfiumPreferences())
+        }
+    }
+}
 
 /**
  * Factory para cuando Android recrea la Activity tras morir el proceso.

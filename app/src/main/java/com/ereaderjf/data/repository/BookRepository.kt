@@ -21,6 +21,8 @@ class BookRepository(
     val books: Flow<List<Book>> = bookDao.observeAll()
         .map { entities -> entities.map { it.toDomain() } }
 
+    suspend fun findById(bookId: Long): Book? = bookDao.findById(bookId)?.toDomain()
+
     suspend fun importBook(uri: Uri): Result<Book> = importer.import(uri)
 
     suspend fun saveReadingPosition(bookId: Long, locatorJson: String, progress: Float) {

@@ -17,3 +17,4 @@ local.properties
 # Archivos locales
 .directory
 .idea/deploymentTargetSelector.xml
+.idea/deviceManager.xml
