@@ -6,12 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
-import com.ereaderjf.domain.model.EpubReadingMode
-import com.ereaderjf.domain.model.PageMargins
-import com.ereaderjf.domain.model.PdfScrollAxis
-import com.ereaderjf.domain.model.ReaderFontFamily
 import com.ereaderjf.domain.model.ReaderSettings
-import com.ereaderjf.domain.model.ReaderTextAlign
 import com.ereaderjf.domain.model.ReaderTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,54 +51,17 @@ class ReaderPreferencesRepository(
         .map { prefs -> prefs.toReaderSettings() }
         .stateIn(applicationScope, SharingStarted.Eagerly, ReaderSettings())
 
-    suspend fun setFontSize(fontSize: Double) {
-        dataStore.edit { it[ReaderPreferenceKeys.FONT_SIZE] = ReaderSettings.normalizeFontSize(fontSize) }
-    }
-
     suspend fun setTheme(theme: ReaderTheme) {
         dataStore.edit { it[ReaderPreferenceKeys.THEME] = theme.name }
     }
 
-    suspend fun setPdfScrollAxis(axis: PdfScrollAxis) {
-        dataStore.edit { it[ReaderPreferenceKeys.PDF_SCROLL_AXIS] = axis.name }
-    }
-
-    suspend fun setFontFamily(fontFamily: ReaderFontFamily) {
-        dataStore.edit { it[ReaderPreferenceKeys.FONT_FAMILY] = fontFamily.name }
-    }
-
-    /** `null` ("Original") borra la clave en vez de guardar un valor especial. */
-    suspend fun setLineHeight(lineHeight: Double?) {
-        val normalized = ReaderSettings.normalizeLineHeight(lineHeight)
-        dataStore.edit { prefs ->
-            if (normalized == null) {
-                prefs.remove(ReaderPreferenceKeys.LINE_HEIGHT)
-            } else {
-                prefs[ReaderPreferenceKeys.LINE_HEIGHT] = normalized
-            }
-        }
-    }
-
-    suspend fun setPageMargins(margins: PageMargins) {
-        dataStore.edit { it[ReaderPreferenceKeys.PAGE_MARGINS] = margins.name }
-    }
-
-    suspend fun setTextAlign(textAlign: ReaderTextAlign) {
-        dataStore.edit { it[ReaderPreferenceKeys.TEXT_ALIGN] = textAlign.name }
-    }
-
-    suspend fun setReadingMode(mode: EpubReadingMode) {
-        dataStore.edit { it[ReaderPreferenceKeys.READING_MODE] = mode.name }
-    }
-
     /**
-     * "Restablecer": borra las claves de Texto y Página en una sola edición
-     * (atómica), así el navigator recibe un único cambio y no seis seguidos.
-     * Al faltar, cada una vuelve a su valor por defecto.
+     * "Aplicar a todos los libros": los ajustes de un libro pasan a ser los
+     * generales, en una sola edición (el navigator recibe un único cambio).
+     * El tema no se toca. Es la única forma de cambiar los generales, aparte
+     * del tema: cualquier otro cambio dentro de un libro es solo de ese libro.
      */
-    suspend fun resetEpubTextAndPage() {
-        dataStore.edit { prefs ->
-            ReaderPreferenceKeys.EPUB_TEXT_AND_PAGE.forEach { prefs.remove(it) }
-        }
+    suspend fun saveTextAndPage(settings: ReaderSettings) {
+        dataStore.edit { it.putTextAndPage(settings) }
     }
 }

@@ -42,6 +42,7 @@ fun ReaderControls(
     title: String?,
     format: BookFormat,
     settings: ReaderSettings,
+    usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
     settingsActions: ReaderSettingsActions,
     navigation: ReaderNavigationUiState,
@@ -79,6 +80,7 @@ fun ReaderControls(
         ReaderSettingsSheet(
             format = format,
             settings = settings,
+            usesBookSettings = usesBookSettings,
             fontPreviews = fontPreviews,
             actions = settingsActions,
             onDismiss = { showSettings = false },

@@ -17,6 +17,7 @@ import com.ereaderjf.EreaderApplication
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.domain.model.ReaderSettings
+import com.ereaderjf.domain.model.effectiveReaderSettings
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -52,6 +53,7 @@ class ReaderActivity : FragmentActivity() {
             readerRepository = container.readerRepository,
             bookRepository = container.bookRepository,
             preferencesRepository = container.readerPreferencesRepository,
+            bookSettingsRepository = container.bookReaderSettingsRepository,
             applicationScope = container.applicationScope,
         )
     }
@@ -80,14 +82,20 @@ class ReaderActivity : FragmentActivity() {
         // La factory tiene que estar puesta ANTES de super.onCreate(): ahí es
         // donde el FragmentManager intenta recrear los fragments restaurados.
         //
-        // Las preferencias iniciales salen de `settings.value`. No hay riesgo de
+        // Las preferencias iniciales salen de los ajustes generales
+        // (`settings.value`) y de los del libro, que `ReaderRepository.open()`
+        // leyó de Room antes de navegar (aquí no se puede consultar Room). No hay riesgo de
         // pintar con un tema equivocado al recrear la Activity tras morir el
         // proceso: ese caso es justo el de "publicación no disponible"
         // (super.onCreate(null) + finish), que no muestra ningún libro. En una
         // apertura normal, DataStore ya cargó mientras la biblioteca abría la
         // publicación (`SharingStarted.Eagerly`).
         supportFragmentManager.fragmentFactory = if (opened != null) {
-            val initialSettings = container.readerPreferencesRepository.settings.value
+            // Generales o del libro (leídos al abrir), con el tema general.
+            val initialSettings = effectiveReaderSettings(
+                general = container.readerPreferencesRepository.settings.value,
+                book = opened.bookSettings,
+            )
             appliedSettings = initialSettings
             createNavigatorFactory(opened, initialSettings)
         } else {
@@ -149,11 +157,14 @@ class ReaderActivity : FragmentActivity() {
             onReadingModeSelected = viewModel::setReadingMode,
             onThemeSelected = viewModel::setTheme,
             onPdfScrollAxisSelected = viewModel::setPdfScrollAxis,
-            onReset = viewModel::resetEpubSettings,
+            onRestoreOriginal = viewModel::restoreOriginalValues,
+            onApplyToAll = viewModel::applyToAllBooks,
+            onUseGeneral = viewModel::useGeneralSettings,
         )
 
         findViewById<ComposeView>(R.id.reader_controls).setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val usesBookSettings by viewModel.usesBookSettings.collectAsStateWithLifecycle()
             val title by viewModel.bookTitle.collectAsStateWithLifecycle()
             val controlsVisible by viewModel.controlsVisible.collectAsStateWithLifecycle()
             val navigation by viewModel.navigation.collectAsStateWithLifecycle()
@@ -164,6 +175,7 @@ class ReaderActivity : FragmentActivity() {
                     title = title,
                     format = format,
                     settings = settings,
+                    usesBookSettings = usesBookSettings,
                     fontPreviews = fontPreviews,
                     settingsActions = settingsActions,
                     navigation = navigation,

@@ -104,25 +104,32 @@ class ReaderPreferencesConversionTest {
         assertNull(preferencesOf(ReaderPreferenceKeys.LINE_HEIGHT to Double.NaN).toReaderSettings().lineHeight)
     }
 
-    /** Misma lógica que `resetEpubTextAndPage()`, aplicada sin DataStore real. */
+    /** "Aplicar a todos": lo escrito se vuelve a leer igual, y el tema no cambia. */
     @Test
-    fun `removing reset keys keeps theme and pdf axis`() {
-        val prefs = mutablePreferencesOf(
-            ReaderPreferenceKeys.FONT_SIZE to 1.5,
-            ReaderPreferenceKeys.THEME to "SEPIA",
-            ReaderPreferenceKeys.PDF_SCROLL_AXIS to "HORIZONTAL",
-            ReaderPreferenceKeys.FONT_FAMILY to "SERIF",
-            ReaderPreferenceKeys.LINE_HEIGHT to 1.4,
-            ReaderPreferenceKeys.PAGE_MARGINS to "NARROW",
-            ReaderPreferenceKeys.TEXT_ALIGN to "START",
-            ReaderPreferenceKeys.READING_MODE to "SCROLL",
+    fun `put text and page round trips and keeps the stored theme`() {
+        val prefs = mutablePreferencesOf(ReaderPreferenceKeys.THEME to "DARK")
+        val book = ReaderSettings(
+            fontSize = 1.5,
+            theme = ReaderTheme.SEPIA,
+            pdfScrollAxis = PdfScrollAxis.HORIZONTAL,
+            fontFamily = ReaderFontFamily.SERIF,
+            lineHeight = 1.4,
+            pageMargins = PageMargins.NARROW,
+            textAlign = ReaderTextAlign.START,
+            readingMode = EpubReadingMode.SCROLL,
         )
-        ReaderPreferenceKeys.EPUB_TEXT_AND_PAGE.forEach { prefs.remove(it) }
 
-        assertEquals(
-            ReaderSettings(theme = ReaderTheme.SEPIA, pdfScrollAxis = PdfScrollAxis.HORIZONTAL),
-            prefs.toReaderSettings(),
-        )
+        prefs.putTextAndPage(book)
+
+        assertEquals(book.copy(theme = ReaderTheme.DARK), prefs.toReaderSettings())
+    }
+
+    @Test
+    fun `put text and page removes line height when it is original`() {
+        val prefs = mutablePreferencesOf(ReaderPreferenceKeys.LINE_HEIGHT to 1.8)
+        prefs.putTextAndPage(ReaderSettings(lineHeight = null))
+        assertNull(prefs[ReaderPreferenceKeys.LINE_HEIGHT])
+        assertNull(prefs.toReaderSettings().lineHeight)
     }
 
     @Test

@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +35,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,8 +61,9 @@ import com.ereaderjf.domain.model.ReaderTextAlign
 import com.ereaderjf.domain.model.ReaderTheme
 
 /**
- * Eventos del panel de ajustes, agrupados para no pasar doce parámetros
- * sueltos por cada composable. La Activity los conecta con el ViewModel.
+ * Eventos del panel de ajustes, agrupados para no pasar más de una docena de
+ * parámetros sueltos por cada composable. La Activity los conecta con el
+ * ViewModel. Todo cambio, salvo el tema, es solo para el libro abierto.
  */
 class ReaderSettingsActions(
     val onDecreaseFontSize: () -> Unit,
@@ -71,19 +77,28 @@ class ReaderSettingsActions(
     val onReadingModeSelected: (EpubReadingMode) -> Unit,
     val onThemeSelected: (ReaderTheme) -> Unit,
     val onPdfScrollAxisSelected: (PdfScrollAxis) -> Unit,
-    val onReset: () -> Unit,
+    /** "Valores originales": Texto y Página por defecto, solo en este libro. */
+    val onRestoreOriginal: () -> Unit,
+    /** Copia los ajustes del libro a los generales (ya confirmado). */
+    val onApplyToAll: () -> Unit,
+    /** Borra los ajustes propios del libro (ya confirmado). */
+    val onUseGeneral: () -> Unit,
 ) {
     companion object {
         /** Para las previews: no hace nada. */
-        val None = ReaderSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val None = ReaderSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
+
+/** Acción que espera confirmación en el diálogo. */
+private enum class PendingConfirmation { USE_GENERAL, APPLY_TO_ALL }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderSettingsSheet(
     format: BookFormat,
     settings: ReaderSettings,
+    usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
     actions: ReaderSettingsActions,
     onDismiss: () -> Unit,
@@ -95,6 +110,7 @@ fun ReaderSettingsSheet(
         ReaderSettingsContent(
             format = format,
             settings = settings,
+            usesBookSettings = usesBookSettings,
             fontPreviews = fontPreviews,
             actions = actions,
         )
@@ -111,9 +127,13 @@ fun ReaderSettingsSheet(
 private fun ReaderSettingsContent(
     format: BookFormat,
     settings: ReaderSettings,
+    usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
     actions: ReaderSettingsActions,
 ) {
+    // Estado de UI puro: qué diálogo está abierto (sobrevive a una rotación).
+    var pending by rememberSaveable { mutableStateOf<PendingConfirmation?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -122,6 +142,12 @@ private fun ReaderSettingsContent(
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SettingsScope(
+            usesBookSettings = usesBookSettings,
+            onUseGeneral = { pending = PendingConfirmation.USE_GENERAL },
+            onApplyToAll = { pending = PendingConfirmation.APPLY_TO_ALL },
+        )
+
         when (format) {
             BookFormat.EPUB -> EpubSettings(settings, fontPreviews, actions)
 
@@ -136,11 +162,24 @@ private fun ReaderSettingsContent(
             }
         }
     }
+
+    pending?.let { confirmation ->
+        ConfirmationDialog(
+            confirmation = confirmation,
+            onConfirm = {
+                pending = null
+                when (confirmation) {
+                    PendingConfirmation.USE_GENERAL -> actions.onUseGeneral()
+                    PendingConfirmation.APPLY_TO_ALL -> actions.onApplyToAll()
+                }
+            },
+            onDismiss = { pending = null },
+        )
+    }
 }
 
-/** Extensión de `ColumnScope` para poder alinear "Restablecer" a la derecha. */
 @Composable
-private fun ColumnScope.EpubSettings(
+private fun EpubSettings(
     settings: ReaderSettings,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
     actions: ReaderSettingsActions,
@@ -208,23 +247,108 @@ private fun ColumnScope.EpubSettings(
         )
     }
 
+    // "Valores originales" va al final de Página (y no tras Tema) porque solo
+    // afecta a Texto y Página. Siempre actúa sobre este libro; deshabilitado
+    // si ya está todo en los valores originales.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.reader_restore_original_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = actions.onRestoreOriginal,
+            enabled = settings != settings.resetEpub(),
+        ) {
+            Text(stringResource(R.string.reader_restore_original))
+        }
+    }
+
     // --- Tema ---
     SectionDivider()
     SectionHeader(R.string.reader_theme)
     ThemeRow(selected = settings.theme, onSelected = actions.onThemeSelected)
+}
 
-    // Restablecer: solo Texto y Página. Deshabilitado si ya está todo por
-    // defecto, para que se vea que no hay nada que restablecer.
-    val resetDescription = stringResource(R.string.reader_reset_description)
-    TextButton(
-        onClick = actions.onReset,
-        enabled = settings != settings.resetEpub(),
-        modifier = Modifier
-            .align(Alignment.End)
-            .semantics { contentDescription = resetDescription },
+// --- Ajustes generales / de este libro -------------------------------------------
+
+/**
+ * Indicador de qué ajustes usa el libro. Con ajustes propios, además, las
+ * dos acciones para salir de ellos (cada una pide confirmación antes).
+ * "Aplicar a todos" no se muestra con los generales: ya serían iguales.
+ */
+@Composable
+private fun SettingsScope(
+    usesBookSettings: Boolean,
+    onUseGeneral: () -> Unit,
+    onApplyToAll: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(stringResource(R.string.reader_reset))
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    if (usesBookSettings) R.string.reader_scope_book_title else R.string.reader_scope_general_title,
+                ),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(
+                    if (usesBookSettings) R.string.reader_scope_book_body else R.string.reader_scope_general_body,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (usesBookSettings) {
+                Spacer(Modifier.height(4.dp))
+                // Uno debajo de otro: lado a lado no caben en un móvil estrecho.
+                OutlinedButton(onClick = onUseGeneral, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.reader_use_general))
+                }
+                OutlinedButton(onClick = onApplyToAll, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.reader_apply_to_all))
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun ConfirmationDialog(
+    confirmation: PendingConfirmation,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val (title, body, confirm) = when (confirmation) {
+        PendingConfirmation.USE_GENERAL -> Triple(
+            R.string.reader_use_general_confirm_title,
+            R.string.reader_use_general_confirm_body,
+            R.string.reader_use_general_confirm,
+        )
+        PendingConfirmation.APPLY_TO_ALL -> Triple(
+            R.string.reader_apply_to_all_confirm_title,
+            R.string.reader_apply_to_all_confirm_body,
+            R.string.reader_apply_to_all_confirm,
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(body)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.reader_cancel)) } },
+    )
 }
 
 // --- Piezas comunes -------------------------------------------------------------
@@ -518,6 +642,7 @@ private fun EpubSettingsPreview() {
                     textAlign = ReaderTextAlign.JUSTIFY,
                     readingMode = EpubReadingMode.SCROLL,
                 ),
+                usesBookSettings = true,
                 fontPreviews = previewFonts,
                 actions = ReaderSettingsActions.None,
             )
@@ -533,6 +658,7 @@ private fun EpubSettingsSepiaDefaultsPreview() {
             ReaderSettingsContent(
                 format = BookFormat.EPUB,
                 settings = ReaderSettings(theme = ReaderTheme.SEPIA),
+                usesBookSettings = false,
                 fontPreviews = previewFonts,
                 actions = ReaderSettingsActions.None,
             )
@@ -548,6 +674,7 @@ private fun PdfSettingsPreview() {
             ReaderSettingsContent(
                 format = BookFormat.PDF,
                 settings = ReaderSettings(pdfScrollAxis = PdfScrollAxis.HORIZONTAL),
+                usesBookSettings = true,
                 fontPreviews = emptyMap(),
                 actions = ReaderSettingsActions.None,
             )

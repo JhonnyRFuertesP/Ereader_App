@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ereaderjf.data.preferences.ReaderPreferencesRepository
+import com.ereaderjf.data.repository.BookReaderSettingsRepository
 import com.ereaderjf.data.repository.BookRepository
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
@@ -13,6 +14,8 @@ import com.ereaderjf.domain.model.ReaderFontFamily
 import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.domain.model.ReaderTextAlign
 import com.ereaderjf.domain.model.ReaderTheme
+import com.ereaderjf.domain.model.effectiveReaderSettings
+import com.ereaderjf.domain.model.generalAfterApplyToAll
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.reader.ReaderRepository
 import com.ereaderjf.reader.toc.ReaderToc
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,10 +50,44 @@ class ReaderViewModel(
     private val readerRepository: ReaderRepository,
     private val bookRepository: BookRepository,
     private val preferencesRepository: ReaderPreferencesRepository,
+    private val bookSettingsRepository: BookReaderSettingsRepository,
     private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
-    val settings: StateFlow<ReaderSettings> = preferencesRepository.settings
+    /**
+     * La publicación ya está abierta: el ViewModel solo se crea cuando
+     * `ReaderRepository.get()` la tiene (en el camino "publicación no
+     * disponible" la Activity hace finish() antes de crearlo).
+     *
+     * Va lo primero: Kotlin inicializa las propiedades en orden, y los ajustes
+     * de abajo ya la necesitan.
+     */
+    private val opened = readerRepository.get(bookId)
+
+    // --- Ajustes de lectura ---------------------------------------------------
+
+    private val generalSettings: StateFlow<ReaderSettings> = preferencesRepository.settings
+
+    /**
+     * Ajustes propios del libro (`null` = usa los generales). Empieza con la
+     * foto leída al abrir, así el primer valor ya es el correcto.
+     */
+    private val bookSettings: StateFlow<ReaderSettings?> = bookSettingsRepository.observe(bookId)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, opened?.bookSettings)
+
+    /** Los ajustes con los que se lee: generales o del libro, con el tema general. */
+    val settings: StateFlow<ReaderSettings> =
+        combine(generalSettings, bookSettings, ::effectiveReaderSettings)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = effectiveReaderSettings(generalSettings.value, opened?.bookSettings),
+            )
+
+    /** Para el indicador del panel: "Ajustes de este libro" o "Ajustes generales". */
+    val usesBookSettings: StateFlow<Boolean> = bookSettings
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, opened?.bookSettings != null)
 
     private val _bookTitle = MutableStateFlow<String?>(null)
 
@@ -71,12 +109,6 @@ class ReaderViewModel(
 
     // --- Índice y progreso ------------------------------------------------
 
-    /**
-     * La publicación ya está abierta: el ViewModel solo se crea cuando
-     * `ReaderRepository.get()` la tiene (en el camino "publicación no
-     * disponible" la Activity hace finish() antes de crearlo).
-     */
-    private val opened = readerRepository.get(bookId)
     private val toc: ReaderToc = opened?.publication?.readerToc()
         ?: ReaderToc(entries = emptyList(), links = emptyList(), readingOrder = emptyList())
 
@@ -162,60 +194,61 @@ class ReaderViewModel(
         )
     }
 
-    // Los ajustes se escriben en applicationScope: si el usuario cambia el tema
-    // y sale enseguida, la escritura no debe cancelarse con el ViewModel.
+    // Los ajustes se escriben en applicationScope: si el usuario cambia algo y
+    // sale enseguida, la escritura no debe cancelarse con el ViewModel.
 
-    fun increaseFontSize() {
-        val newSize = settings.value.increaseFontSize().fontSize
-        applicationScope.launch { preferencesRepository.setFontSize(newSize) }
+    /**
+     * Cualquier cambio dentro de un libro (salvo el tema) es SOLO de ese libro:
+     * se guarda la fila completa con los ajustes actuales más el cambio. Si el
+     * libro usaba los generales, desde aquí tiene ajustes propios.
+     */
+    private fun updateBookSettings(change: (ReaderSettings) -> ReaderSettings) {
+        val newSettings = change(settings.value)
+        applicationScope.launch { bookSettingsRepository.save(bookId, newSettings) }
     }
 
-    fun decreaseFontSize() {
-        val newSize = settings.value.decreaseFontSize().fontSize
-        applicationScope.launch { preferencesRepository.setFontSize(newSize) }
-    }
+    fun increaseFontSize() = updateBookSettings { it.increaseFontSize() }
 
+    fun decreaseFontSize() = updateBookSettings { it.decreaseFontSize() }
+
+    fun setFontFamily(fontFamily: ReaderFontFamily) = updateBookSettings { it.copy(fontFamily = fontFamily) }
+
+    fun increaseLineHeight() = updateBookSettings { it.increaseLineHeight() }
+
+    fun decreaseLineHeight() = updateBookSettings { it.decreaseLineHeight() }
+
+    fun setOriginalLineHeight() = updateBookSettings { it.originalLineHeight() }
+
+    fun setPageMargins(margins: PageMargins) = updateBookSettings { it.copy(pageMargins = margins) }
+
+    fun setTextAlign(textAlign: ReaderTextAlign) = updateBookSettings { it.copy(textAlign = textAlign) }
+
+    fun setReadingMode(mode: EpubReadingMode) = updateBookSettings { it.copy(readingMode = mode) }
+
+    fun setPdfScrollAxis(axis: PdfScrollAxis) = updateBookSettings { it.copy(pdfScrollAxis = axis) }
+
+    /** "Valores originales": Texto y Página por defecto, solo en este libro. */
+    fun restoreOriginalValues() = updateBookSettings { it.resetEpub() }
+
+    /** El tema es siempre global. */
     fun setTheme(theme: ReaderTheme) {
         applicationScope.launch { preferencesRepository.setTheme(theme) }
     }
 
-    fun setFontFamily(fontFamily: ReaderFontFamily) {
-        applicationScope.launch { preferencesRepository.setFontFamily(fontFamily) }
+    /**
+     * "Aplicar a todos los libros": los ajustes de este libro pasan a ser los
+     * generales (sin tocar el tema). El libro conserva su fila y los demás
+     * libros con ajustes propios no cambian.
+     */
+    fun applyToAllBooks() {
+        val book = bookSettings.value ?: return
+        val newGeneral = generalAfterApplyToAll(generalSettings.value, book)
+        applicationScope.launch { preferencesRepository.saveTextAndPage(newGeneral) }
     }
 
-    fun increaseLineHeight() {
-        val newValue = settings.value.increaseLineHeight().lineHeight
-        applicationScope.launch { preferencesRepository.setLineHeight(newValue) }
-    }
-
-    fun decreaseLineHeight() {
-        val newValue = settings.value.decreaseLineHeight().lineHeight
-        applicationScope.launch { preferencesRepository.setLineHeight(newValue) }
-    }
-
-    fun setOriginalLineHeight() {
-        applicationScope.launch { preferencesRepository.setLineHeight(null) }
-    }
-
-    fun setPageMargins(margins: PageMargins) {
-        applicationScope.launch { preferencesRepository.setPageMargins(margins) }
-    }
-
-    fun setTextAlign(textAlign: ReaderTextAlign) {
-        applicationScope.launch { preferencesRepository.setTextAlign(textAlign) }
-    }
-
-    fun setReadingMode(mode: EpubReadingMode) {
-        applicationScope.launch { preferencesRepository.setReadingMode(mode) }
-    }
-
-    /** Texto y Página a sus valores por defecto; el tema se mantiene. */
-    fun resetEpubSettings() {
-        applicationScope.launch { preferencesRepository.resetEpubTextAndPage() }
-    }
-
-    fun setPdfScrollAxis(axis: PdfScrollAxis) {
-        applicationScope.launch { preferencesRepository.setPdfScrollAxis(axis) }
+    /** "Usar ajustes generales": borra los ajustes propios del libro. */
+    fun useGeneralSettings() {
+        applicationScope.launch { bookSettingsRepository.delete(bookId) }
     }
 
     /**
@@ -246,6 +279,7 @@ class ReaderViewModel(
             readerRepository: ReaderRepository,
             bookRepository: BookRepository,
             preferencesRepository: ReaderPreferencesRepository,
+            bookSettingsRepository: BookReaderSettingsRepository,
             applicationScope: CoroutineScope,
         ) = viewModelFactory {
             initializer {
@@ -254,6 +288,7 @@ class ReaderViewModel(
                     readerRepository = readerRepository,
                     bookRepository = bookRepository,
                     preferencesRepository = preferencesRepository,
+                    bookSettingsRepository = bookSettingsRepository,
                     applicationScope = applicationScope,
                 )
             }

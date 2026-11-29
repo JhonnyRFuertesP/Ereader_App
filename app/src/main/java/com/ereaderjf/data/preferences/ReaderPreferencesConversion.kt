@@ -1,5 +1,6 @@
 package com.ereaderjf.data.preferences
 
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -30,16 +31,26 @@ internal object ReaderPreferenceKeys {
     val PAGE_MARGINS = stringPreferencesKey("epub_page_margins")
     val TEXT_ALIGN = stringPreferencesKey("epub_text_align")
     val READING_MODE = stringPreferencesKey("epub_reading_mode")
+}
 
-    /** Lo que borra "Restablecer": Texto y Página. Tema y eje del PDF se quedan. */
-    val EPUB_TEXT_AND_PAGE: List<Preferences.Key<*>> = listOf(
-        FONT_SIZE,
-        FONT_FAMILY,
-        LINE_HEIGHT,
-        PAGE_MARGINS,
-        TEXT_ALIGN,
-        READING_MODE,
-    )
+/**
+ * "Aplicar a todos los libros": escribe en los generales todos los ajustes
+ * menos el tema (Texto, Página y eje del PDF). Interlineado "Original" borra
+ * su clave. Pura para poder testearla sin DataStore real.
+ */
+internal fun MutablePreferences.putTextAndPage(settings: ReaderSettings) {
+    this[ReaderPreferenceKeys.FONT_SIZE] = ReaderSettings.normalizeFontSize(settings.fontSize)
+    this[ReaderPreferenceKeys.FONT_FAMILY] = settings.fontFamily.name
+    val lineHeight = ReaderSettings.normalizeLineHeight(settings.lineHeight)
+    if (lineHeight == null) {
+        remove(ReaderPreferenceKeys.LINE_HEIGHT)
+    } else {
+        this[ReaderPreferenceKeys.LINE_HEIGHT] = lineHeight
+    }
+    this[ReaderPreferenceKeys.PAGE_MARGINS] = settings.pageMargins.name
+    this[ReaderPreferenceKeys.TEXT_ALIGN] = settings.textAlign.name
+    this[ReaderPreferenceKeys.READING_MODE] = settings.readingMode.name
+    this[ReaderPreferenceKeys.PDF_SCROLL_AXIS] = settings.pdfScrollAxis.name
 }
 
 /**

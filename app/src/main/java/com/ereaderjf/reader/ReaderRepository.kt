@@ -1,7 +1,9 @@
 package com.ereaderjf.reader
 
 import com.ereaderjf.data.local.BookDao
+import com.ereaderjf.data.repository.BookReaderSettingsRepository
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.ReaderSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -18,14 +20,19 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Publicación abierta y lista para mostrar en el lector.
  *
- * [initialLocator] se decodifica al abrir porque la Activity necesita la
- * posición inicial antes de `super.onCreate()` (ahí se fija el
- * `FragmentFactory`), y no puede consultar Room en ese momento.
+ * [initialLocator] y [bookSettings] se leen al abrir porque la Activity
+ * necesita la posición y los ajustes iniciales antes de `super.onCreate()`
+ * (ahí se fija el `FragmentFactory`), y no puede consultar Room en ese momento.
+ *
+ * [bookSettings] es una foto del momento de abrir; los cambios posteriores
+ * los sigue el `ReaderViewModel` con el `Flow` de Room.
  */
 class OpenedBook(
     val publication: Publication,
     val format: BookFormat,
     val initialLocator: Locator?,
+    /** Ajustes propios del libro; `null` si usa los generales. */
+    val bookSettings: ReaderSettings?,
 )
 
 /**
@@ -63,6 +70,7 @@ class ReaderException(
 class ReaderRepository(
     private val readium: ReadiumServices,
     private val bookDao: BookDao,
+    private val bookSettingsRepository: BookReaderSettingsRepository,
 ) {
 
     private val opened = ConcurrentHashMap<Long, OpenedBook>()
@@ -109,6 +117,10 @@ class ReaderRepository(
                 "El libro no está en la biblioteca.",
             )
 
+        // Antes de abrir la publicación: si esta lectura fallara, no quedaría
+        // ningún archivo abierto que cerrar.
+        val bookSettings = bookSettingsRepository.get(bookId)
+
         val file = File(book.filePath)
         if (!file.isFile) {
             throw ReaderException(
@@ -150,6 +162,7 @@ class ReaderRepository(
             publication = publication,
             format = book.format,
             initialLocator = initialLocator,
+            bookSettings = bookSettings,
         )
     }
 }

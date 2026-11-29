@@ -12,13 +12,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Comprueba que la migración 1 → 2 conserva los libros.
+ * Comprueba que las migraciones conservan los libros (1 → 2, 2 → 3 y 1 → 3
+ * seguido) y que los ajustes por libro se borran en cascada con el libro.
  *
  * ⚠️ Ejecutar SOLO en un emulador: `connectedAndroidTest` desinstala la app al
  * terminar y se borrarían los libros de un teléfono real.
  *
  * Usa una base de datos de test propia (`migration-test.db`), no la de la app.
- * El esquema v1 sale de `app/schemas/.../1.json`.
+ * Los esquemas antiguos salen de `app/schemas/.../<versión>.json`.
  */
 @RunWith(AndroidJUnit4::class)
 class MigrationTest {
@@ -74,6 +75,110 @@ class MigrationTest {
                 assertNull(unopened?.coverPath)
                 assertNull(unopened?.lastOpenedAt)
             }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun migrate2To3_keepsBooksAndCreatesEmptySettingsTable() {
+        helper.createDatabase(TEST_DB, 2).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress, lastOpenedAt) VALUES " +
+                    "(1, 'Leído', 'Autora', 'EPUB', '/books/a.epub', NULL, " +
+                    "'hash-a', 1000, '{\"href\":\"c1\"}', 0.5, 5000)",
+            )
+        }
+
+        // Valida que la tabla nueva coincide con 3.json (columnas, PK y FK).
+        helper.runMigrationsAndValidate(TEST_DB, 3, true, MIGRATION_2_3).close()
+
+        withRoomDatabase { database ->
+            val book = database.bookDao().findById(1)
+            assertEquals("Leído", book?.title)
+            assertEquals(5000L, book?.lastOpenedAt)
+            assertEquals(0.5f, book?.progress)
+            // Ningún libro tiene ajustes propios tras migrar: usan los generales.
+            assertNull(database.bookReaderSettingsDao().get(1))
+        }
+    }
+
+    @Test
+    fun migrate1To3_runsBothMigrationsInOrder() {
+        helper.createDatabase(TEST_DB, 1).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress) VALUES " +
+                    "(1, 'Antiguo', '', 'PDF', '/books/b.pdf', NULL, " +
+                    "'hash-b', 2000, '{\"href\":\"b.pdf\"}', 0.25)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 3, true, *ALL_MIGRATIONS).close()
+
+        withRoomDatabase { database ->
+            val book = database.bookDao().findById(1)
+            assertEquals("Antiguo", book?.title)
+            assertEquals(2000L, book?.lastOpenedAt)
+            assertNull(database.bookReaderSettingsDao().get(1))
+        }
+    }
+
+    /**
+     * Prueba que `PRAGMA foreign_keys = ON` está activo: sin él, SQLite
+     * ignoraría el `ON DELETE CASCADE` y los ajustes quedarían huérfanos.
+     */
+    @Test
+    fun deletingBookDeletesItsSettings() {
+        helper.createDatabase(TEST_DB, 2).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress, lastOpenedAt) VALUES " +
+                    "(1, 'Con ajustes', '', 'EPUB', '/books/c.epub', NULL, " +
+                    "'hash-c', 3000, NULL, 0.0, NULL), " +
+                    "(2, 'Otro', '', 'EPUB', '/books/d.epub', NULL, " +
+                    "'hash-d', 4000, NULL, 0.0, NULL)",
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 3, true, MIGRATION_2_3).close()
+
+        withRoomDatabase { database ->
+            val settingsDao = database.bookReaderSettingsDao()
+            for (bookId in listOf(1L, 2L)) {
+                settingsDao.save(
+                    BookReaderSettingsEntity(
+                        bookId = bookId,
+                        fontSize = 1.25,
+                        fontFamily = "SERIF",
+                        lineHeight = null,
+                        pageMargins = "WIDE",
+                        textAlign = null,
+                        readingMode = "SCROLL",
+                        pdfScrollAxis = "VERTICAL",
+                    ),
+                )
+            }
+
+            database.bookDao().deleteById(1)
+
+            assertNull(settingsDao.get(1))
+            // Los ajustes de los demás libros no se tocan.
+            assertEquals("SERIF", settingsDao.get(2)?.fontFamily)
+        }
+    }
+
+    /** Abre la base de test con Room (que activa las claves foráneas) y la cierra. */
+    private fun withRoomDatabase(block: suspend (AppDatabase) -> Unit) {
+        val database = Room.databaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            AppDatabase::class.java,
+            TEST_DB,
+        )
+            .addMigrations(*ALL_MIGRATIONS)
+            .build()
+        try {
+            runBlocking { block(database) }
         } finally {
             database.close()
         }
