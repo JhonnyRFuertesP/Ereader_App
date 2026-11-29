@@ -18,3 +18,7 @@ local.properties
 .directory
 .idea/deploymentTargetSelector.xml
 .idea/deviceManager.xml
+
+# Copias de seguridad de datos del dispositivo (libros y base de datos reales)
+*.tar
+*.db
