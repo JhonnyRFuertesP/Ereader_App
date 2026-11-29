@@ -1,6 +1,7 @@
 package com.ereaderjf.ui.reader
 
 import com.ereaderjf.domain.model.Bookmark
+import com.ereaderjf.domain.model.Highlight
 import com.ereaderjf.reader.toc.TocEntry
 
 /**
@@ -38,4 +39,16 @@ data class BookmarkUiItem(
     val bookmark: Bookmark,
     val percent: Int?,
     val isOnCurrentPage: Boolean,
+)
+
+/**
+ * Un resaltado listo para la lista y el editor.
+ *
+ * @param text texto resaltado ya recortado (`highlightPreviewText`).
+ * @param chapterTitle capítulo, calculado con el índice a partir de su posición.
+ */
+data class HighlightUiItem(
+    val highlight: Highlight,
+    val text: String,
+    val chapterTitle: String?,
 )

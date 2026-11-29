@@ -54,6 +54,9 @@ fun ReaderControls(
     onBookmarkSelected: (Bookmark) -> Unit,
     onDeleteBookmark: (Bookmark) -> Unit,
     onRestoreBookmark: (Bookmark) -> Unit,
+    highlights: List<HighlightUiItem>,
+    selectedHighlight: HighlightUiItem?,
+    highlightActions: HighlightActions,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showToc by rememberSaveable { mutableStateOf(false) }
@@ -83,6 +86,22 @@ fun ReaderControls(
             onBookmarkSelected = onBookmarkSelected,
             onDeleteBookmark = onDeleteBookmark,
             onRestoreBookmark = onRestoreBookmark,
+            highlights = highlights,
+            theme = settings.theme,
+            highlightActions = highlightActions,
+        )
+    }
+
+    // Editor del resaltado tocado en el libro. No depende de que la barra
+    // esté visible: se abre en cuanto el ViewModel tiene uno seleccionado.
+    selectedHighlight?.let { item ->
+        HighlightEditorSheet(
+            item = item,
+            theme = settings.theme,
+            onColorSelected = { color -> highlightActions.onColorSelected(item.highlight, color) },
+            onSaveNote = { note -> highlightActions.onSaveNote(item.highlight, note) },
+            onDelete = { highlightActions.onDeleteFromEditor(item.highlight) },
+            onDismiss = highlightActions.onDismissEditor,
         )
     }
 

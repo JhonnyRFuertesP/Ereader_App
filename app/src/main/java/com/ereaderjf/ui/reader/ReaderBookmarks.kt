@@ -92,7 +92,7 @@ fun BookmarkList(
  * (`currentValue`), así un deslizamiento a medias que vuelve atrás no borra.
  */
 @Composable
-private fun SwipeToDelete(
+internal fun SwipeToDelete(
     onDelete: () -> Unit,
     content: @Composable () -> Unit,
 ) {

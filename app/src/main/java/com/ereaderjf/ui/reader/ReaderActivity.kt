@@ -1,8 +1,13 @@
 package com.ereaderjf.ui.reader
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.ActionMode
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -21,8 +26,10 @@ import com.ereaderjf.domain.model.effectiveReaderSettings
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Navigator
 import org.readium.r2.navigator.OverflowableNavigator
+import org.readium.r2.navigator.SelectableNavigator
 import org.readium.r2.navigator.VisualNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.pdf.PdfNavigatorFragment
@@ -55,6 +62,7 @@ class ReaderActivity : FragmentActivity() {
             preferencesRepository = container.readerPreferencesRepository,
             bookSettingsRepository = container.bookReaderSettingsRepository,
             bookmarkRepository = container.bookmarkRepository,
+            highlightRepository = container.highlightRepository,
             applicationScope = container.applicationScope,
         )
     }
@@ -98,7 +106,13 @@ class ReaderActivity : FragmentActivity() {
                 book = opened.bookSettings,
             )
             appliedSettings = initialSettings
-            createNavigatorFactory(opened, initialSettings)
+            createNavigatorFactory(
+                opened = opened,
+                settings = initialSettings,
+                // Solo se usa al seleccionar texto, cuando el navigator y el
+                // ViewModel ya existen; crearlo aquí no los necesita aún.
+                selectionCallback = SelectionActionModeCallback(::onSelectionAction),
+            )
         } else {
             createDummyNavigatorFactory()
         }
@@ -163,12 +177,24 @@ class ReaderActivity : FragmentActivity() {
             onUseGeneral = viewModel::useGeneralSettings,
         )
 
+        val highlightActions = HighlightActions(
+            onSelected = { highlight -> goTo(viewModel.locatorForHighlight(highlight)) },
+            onColorSelected = viewModel::setHighlightColor,
+            onSaveNote = viewModel::setHighlightNote,
+            onDeleteFromEditor = { highlight -> viewModel.deleteHighlight(highlight, offerUndoInReader = true) },
+            onDeleteFromList = { highlight -> viewModel.deleteHighlight(highlight, offerUndoInReader = false) },
+            onRestore = viewModel::restoreHighlight,
+            onDismissEditor = viewModel::dismissHighlightEditor,
+        )
+
         findViewById<ComposeView>(R.id.reader_controls).setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val usesBookSettings by viewModel.usesBookSettings.collectAsStateWithLifecycle()
             val title by viewModel.bookTitle.collectAsStateWithLifecycle()
             val controlsVisible by viewModel.controlsVisible.collectAsStateWithLifecycle()
             val navigation by viewModel.navigation.collectAsStateWithLifecycle()
+            val highlights by viewModel.highlights.collectAsStateWithLifecycle()
+            val selectedHighlight by viewModel.selectedHighlight.collectAsStateWithLifecycle()
 
             ReaderControlsTheme(readerTheme = settings.theme) {
                 ReaderControls(
@@ -187,6 +213,9 @@ class ReaderActivity : FragmentActivity() {
                     onBookmarkSelected = { bookmark -> goTo(viewModel.locatorForBookmark(bookmark)) },
                     onDeleteBookmark = viewModel::deleteBookmark,
                     onRestoreBookmark = viewModel::restoreBookmark,
+                    highlights = highlights,
+                    selectedHighlight = selectedHighlight,
+                    highlightActions = highlightActions,
                 )
             }
         }
@@ -196,8 +225,16 @@ class ReaderActivity : FragmentActivity() {
             val controlsVisible by viewModel.controlsVisible.collectAsStateWithLifecycle()
             val navigation by viewModel.navigation.collectAsStateWithLifecycle()
 
+            val pendingUndo by viewModel.highlightPendingUndo.collectAsStateWithLifecycle()
+
             ReaderControlsTheme(readerTheme = settings.theme) {
-                ReaderProgressBar(visible = controlsVisible, navigation = navigation)
+                ReaderBottomArea(
+                    controlsVisible = controlsVisible,
+                    navigation = navigation,
+                    highlightPendingUndo = pendingUndo,
+                    onUndoHighlight = viewModel::restoreHighlight,
+                    onUndoShown = viewModel::consumeHighlightUndo,
+                )
             }
         }
     }
@@ -224,6 +261,7 @@ class ReaderActivity : FragmentActivity() {
         this.navigator = navigator
 
         registerTapListeners(navigator)
+        bindHighlights(navigator)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -253,6 +291,83 @@ class ReaderActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Resaltados (solo EPUB: el navigator PDF no es `DecorableNavigator`).
+     *
+     * - Se dibujan con `applyDecorations` cada vez que cambian (o el tema). Se
+     *   pasa siempre la lista completa del grupo y Readium calcula qué cambió.
+     *   En STARTED para que, tras girar la pantalla (navigator nuevo), se
+     *   vuelvan a aplicar.
+     * - Tocar uno abre su editor. Readium consulta este listener ANTES que el
+     *   toque normal: al devolver `true`, ese toque no muestra los controles.
+     */
+    private fun bindHighlights(navigator: Navigator) {
+        if (navigator !is DecorableNavigator) return
+
+        navigator.addDecorationListener(
+            HIGHLIGHT_DECORATION_GROUP,
+            object : DecorableNavigator.Listener {
+                override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean =
+                    viewModel.onHighlightTapped(event.decoration.id)
+            },
+        )
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.highlightDecorations.collect { decorations ->
+                    navigator.applyDecorations(decorations, HIGHLIGHT_DECORATION_GROUP)
+                }
+            }
+        }
+    }
+
+    /**
+     * Acción del menú de selección (solo EPUB). Se lee la selección actual
+     * antes de cerrarla: `currentSelection()` es `suspend` y su `locator`
+     * trae el texto en `text.highlight`. Pase lo que pase, al final se quita
+     * la selección y se cierra el menú.
+     */
+    private fun onSelectionAction(action: SelectionAction, mode: ActionMode) {
+        val selectable = navigator as? SelectableNavigator
+        if (selectable == null) {
+            mode.finish()
+            return
+        }
+        lifecycleScope.launch {
+            val selection = selectable.currentSelection()
+            val text = selection?.locator?.text?.highlight?.trim().orEmpty()
+            if (selection != null && text.isNotEmpty()) {
+                when (action) {
+                    SelectionAction.HIGHLIGHT -> viewModel.addHighlight(selection.locator)
+                    SelectionAction.COPY -> copyToClipboard(text)
+                    SelectionAction.SHARE -> shareText(text)
+                }
+            }
+            selectable.clearSelection()
+            mode.finish()
+        }
+    }
+
+    private fun copyToClipboard(text: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.reader_selection_copy), text))
+        // Desde Android 13 el sistema ya muestra su propio aviso al copiar.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, R.string.reader_selection_copied, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Comparte el texto entre comillas y el título del libro (si se conoce). */
+    private fun shareText(text: String) {
+        val title = viewModel.bookTitle.value
+        val body = if (title != null) getString(R.string.reader_share_text, text, title) else text
+        val intent = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, body)
+            .apply { if (title != null) putExtra(Intent.EXTRA_SUBJECT, title) }
+        startActivity(Intent.createChooser(intent, null))
     }
 
     /**
@@ -319,6 +434,7 @@ class ReaderActivity : FragmentActivity() {
     companion object {
         private const val EXTRA_BOOK_ID = "com.ereaderjf.extra.BOOK_ID"
         private const val NAVIGATOR_TAG = "reader_navigator"
+        private const val HIGHLIGHT_DECORATION_GROUP = "highlights"
         private const val POSITION_SAVE_DELAY_MS = 1000L
 
         fun intent(context: Context, bookId: Long): Intent =

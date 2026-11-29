@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.domain.model.Bookmark
+import com.ereaderjf.domain.model.Highlight
 import com.ereaderjf.domain.model.ReaderTheme
 import com.ereaderjf.reader.toc.TocEntry
 import com.ereaderjf.ui.theme.EreaderJFTheme
@@ -55,15 +56,17 @@ private const val SCROLL_CONTEXT_ITEMS = 2
 /** A partir de este nivel ya no se sangra más, para que no se coma el ancho. */
 private const val MAX_INDENT_LEVEL = 5
 
-/** Pestañas del panel. En la Parte 2 se añadirán los resaltados (solo EPUB). */
+/** Pestañas del panel. "Resaltados" solo existe en EPUB. */
 private enum class ReaderPanelTab(@StringRes val label: Int) {
     TOC(R.string.reader_toc),
     BOOKMARKS(R.string.reader_bookmarks),
+    HIGHLIGHTS(R.string.reader_highlights),
 }
 
 /**
  * Panel de navegación, casi a pantalla completa (90 % del alto), con
- * pestañas Índice | Marcadores.
+ * pestañas Índice | Marcadores | Resaltados (esta última solo en EPUB: el
+ * navigator PDF de Readium no permite resaltar).
  *
  * Al elegir un destino se avisa primero (para que el libro navegue ya) y
  * después se cierra el panel con su animación.
@@ -82,13 +85,18 @@ fun ReaderTocSheet(
     onBookmarkSelected: (Bookmark) -> Unit,
     onDeleteBookmark: (Bookmark) -> Unit,
     onRestoreBookmark: (Bookmark) -> Unit,
+    highlights: List<HighlightUiItem>,
+    theme: ReaderTheme,
+    highlightActions: HighlightActions,
 ) {
+    val tabs = ReaderPanelTab.entries.filter { it != ReaderPanelTab.HIGHLIGHTS || format == BookFormat.EPUB }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(ReaderPanelTab.TOC) }
 
     val deletedMessage = stringResource(R.string.reader_bookmark_deleted)
+    val highlightDeletedMessage = stringResource(R.string.reader_highlight_deleted)
     val undoLabel = stringResource(R.string.reader_undo)
 
     fun selectAndClose(select: () -> Unit) {
@@ -96,25 +104,34 @@ fun ReaderTocSheet(
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
-    fun deleteWithUndo(bookmark: Bookmark) {
-        onDeleteBookmark(bookmark)
+    fun offerUndo(message: String, onUndo: () -> Unit) {
         scope.launch {
             // Un borrado nuevo sustituye al aviso anterior.
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
-                message = deletedMessage,
+                message = message,
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )
-            if (result == SnackbarResult.ActionPerformed) onRestoreBookmark(bookmark)
+            if (result == SnackbarResult.ActionPerformed) onUndo()
         }
+    }
+
+    fun deleteWithUndo(bookmark: Bookmark) {
+        onDeleteBookmark(bookmark)
+        offerUndo(deletedMessage) { onRestoreBookmark(bookmark) }
+    }
+
+    fun deleteWithUndo(highlight: Highlight) {
+        highlightActions.onDeleteFromList(highlight)
+        offerUndo(highlightDeletedMessage) { highlightActions.onRestore(highlight) }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Box(modifier = Modifier.fillMaxHeight(0.9f)) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                    ReaderPanelTab.entries.forEach { entry ->
+                PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
+                    tabs.forEach { entry ->
                         Tab(
                             selected = entry == tab,
                             onClick = { tab = entry },
@@ -133,7 +150,14 @@ fun ReaderTocSheet(
                     ReaderPanelTab.BOOKMARKS -> BookmarkList(
                         bookmarks = navigation.bookmarks,
                         onSelected = { bookmark -> selectAndClose { onBookmarkSelected(bookmark) } },
-                        onDelete = ::deleteWithUndo,
+                        onDelete = { bookmark -> deleteWithUndo(bookmark) },
+                    )
+
+                    ReaderPanelTab.HIGHLIGHTS -> HighlightList(
+                        highlights = highlights,
+                        theme = theme,
+                        onSelected = { highlight -> selectAndClose { highlightActions.onSelected(highlight) } },
+                        onDelete = { highlight -> deleteWithUndo(highlight) },
                     )
                 }
             }

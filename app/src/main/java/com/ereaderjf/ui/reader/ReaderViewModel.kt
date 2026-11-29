@@ -8,6 +8,7 @@ import com.ereaderjf.data.preferences.ReaderPreferencesRepository
 import com.ereaderjf.data.repository.BookReaderSettingsRepository
 import com.ereaderjf.data.repository.BookRepository
 import com.ereaderjf.data.repository.BookmarkRepository
+import com.ereaderjf.data.repository.HighlightRepository
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -19,6 +20,8 @@ import com.ereaderjf.domain.model.effectiveReaderSettings
 import com.ereaderjf.domain.model.generalAfterApplyToAll
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.domain.model.Bookmark
+import com.ereaderjf.domain.model.Highlight
+import com.ereaderjf.domain.model.HighlightColor
 import com.ereaderjf.reader.ReaderRepository
 import com.ereaderjf.reader.decodeOrNull
 import com.ereaderjf.reader.isSamePage
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.readium.r2.navigator.Decoration
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.services.positions
 
@@ -59,6 +63,7 @@ class ReaderViewModel(
     private val preferencesRepository: ReaderPreferencesRepository,
     private val bookSettingsRepository: BookReaderSettingsRepository,
     private val bookmarkRepository: BookmarkRepository,
+    private val highlightRepository: HighlightRepository,
     private val applicationScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -121,6 +126,67 @@ class ReaderViewModel(
         ?: ReaderToc(entries = emptyList(), links = emptyList(), readingOrder = emptyList())
 
     private val currentLocator = MutableStateFlow<Locator?>(null)
+
+    /**
+     * Resaltados con su `Locator` decodificado, ordenados por posición en el
+     * libro y con su capítulo. Igual que los marcadores: se calcula una vez
+     * por cambio en Room, en un hilo de fondo. Solo EPUB tiene resaltados.
+     */
+    private val parsedHighlights: StateFlow<List<ParsedHighlight>> = highlightRepository.observe(bookId)
+        .map { list ->
+            val parsed = list.map { highlight ->
+                val locator = decodeOrNull(highlight.locatorJson) { Locator.fromJSON(JSONObject(it)) }
+                val location = locator?.toReaderLocation()
+                val chapterIndex = location?.let { findCurrentTocIndex(toc.entries, it, toc.readingOrder) }
+                ParsedHighlight(
+                    item = HighlightUiItem(
+                        highlight = highlight,
+                        text = highlightPreviewText(locator?.text?.highlight.orEmpty()),
+                        chapterTitle = chapterIndex?.let { toc.entries[it].title } ?: locator?.title,
+                    ),
+                    locator = locator,
+                    location = location,
+                )
+            }
+            sortedByBookPosition(parsed, toc.readingOrder) { it.location }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Resaltados para la pestaña del panel, ya ordenados. */
+    val highlights: StateFlow<List<HighlightUiItem>> = parsedHighlights
+        .map { list -> list.map { it.item } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * Decoraciones de Readium: una por resaltado con el color del tema actual
+     * (cambiar de tema las repinta). Los que tienen el JSON dañado se omiten.
+     */
+    val highlightDecorations: StateFlow<List<Decoration>> =
+        combine(parsedHighlights, settings.map { it.theme }) { list, theme ->
+            list.mapNotNull { parsed ->
+                parsed.locator?.let { locator ->
+                    Decoration(
+                        id = parsed.item.highlight.id.toString(),
+                        locator = locator,
+                        style = Decoration.Style.Highlight(tint = highlightTint(parsed.item.highlight.color, theme)),
+                    )
+                }
+            }
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val selectedHighlightId = MutableStateFlow<Long?>(null)
+
+    /**
+     * Resaltado tocado en el libro (abre su editor), o `null`. Si se borra,
+     * pasa a `null` solo y el editor se cierra.
+     */
+    val selectedHighlight: StateFlow<HighlightUiItem?> =
+        combine(highlights, selectedHighlightId) { list, id ->
+            id?.let { selected -> list.firstOrNull { it.highlight.id == selected } }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
      * Marcadores con su `Locator` ya decodificado. Se decodifica una vez por
@@ -277,6 +343,76 @@ class ReaderViewModel(
         applicationScope.launch { bookmarkRepository.restore(listOf(bookmark)) }
     }
 
+    // --- Resaltados ------------------------------------------------------------
+
+    /**
+     * "Resaltar" en el menú de selección: se guarda en amarillo. El JSON del
+     * locator (con el texto) se serializa aquí, síncrono, como los marcadores.
+     */
+    fun addHighlight(selectionLocator: Locator) {
+        val locatorJson = selectionLocator.toJSON().toString()
+        applicationScope.launch {
+            highlightRepository.add(bookId, locatorJson, HighlightColor.DEFAULT)
+        }
+    }
+
+    /**
+     * Toque sobre un resaltado en el libro (listener de decoraciones). El id
+     * de la decoración es el del resaltado. Devuelve `true` si lo atiende, y
+     * entonces Readium no pasa el toque a `onTap` (no se muestran los
+     * controles ni se pasa página).
+     */
+    fun onHighlightTapped(decorationId: String): Boolean {
+        val id = decorationId.toLongOrNull() ?: return false
+        selectedHighlightId.value = id
+        return true
+    }
+
+    fun dismissHighlightEditor() {
+        selectedHighlightId.value = null
+    }
+
+    fun setHighlightColor(highlight: Highlight, color: HighlightColor) {
+        applicationScope.launch { highlightRepository.setColor(highlight.id, color) }
+    }
+
+    fun setHighlightNote(highlight: Highlight, note: String?) {
+        applicationScope.launch { highlightRepository.setNote(highlight.id, note) }
+    }
+
+    private val _highlightPendingUndo = MutableStateFlow<Highlight?>(null)
+
+    /**
+     * Resaltado borrado desde el editor, pendiente de ofrecer "Deshacer" en el
+     * lector (el editor se cierra al borrar). Desde la pestaña del panel no se
+     * usa: el panel tiene su propio Snackbar.
+     */
+    val highlightPendingUndo: StateFlow<Highlight?> = _highlightPendingUndo.asStateFlow()
+
+    /**
+     * @param offerUndoInReader `true` al borrar desde el editor: el Snackbar
+     *        sale en el lector. Desde el panel, `false` (lo gestiona el panel).
+     */
+    fun deleteHighlight(highlight: Highlight, offerUndoInReader: Boolean) {
+        if (selectedHighlightId.value == highlight.id) selectedHighlightId.value = null
+        if (offerUndoInReader) _highlightPendingUndo.value = highlight
+        applicationScope.launch { highlightRepository.delete(highlight) }
+    }
+
+    /** El Snackbar del lector ya se mostró (con o sin "Deshacer"). */
+    fun consumeHighlightUndo() {
+        _highlightPendingUndo.value = null
+    }
+
+    /** "Deshacer": vuelve con su mismo `id` (y su color y nota). */
+    fun restoreHighlight(highlight: Highlight) {
+        applicationScope.launch { highlightRepository.restore(highlight) }
+    }
+
+    /** `null` si el JSON está dañado: la UI no navega. */
+    fun locatorForHighlight(highlight: Highlight): Locator? =
+        parsedHighlights.value.firstOrNull { it.item.highlight.id == highlight.id }?.locator
+
     /** `null` si el JSON está dañado: la UI no navega. */
     fun locatorForBookmark(bookmark: Bookmark): Locator? =
         parsedBookmarks.value.firstOrNull { it.bookmark.id == bookmark.id }?.locator
@@ -368,6 +504,7 @@ class ReaderViewModel(
             preferencesRepository: ReaderPreferencesRepository,
             bookSettingsRepository: BookReaderSettingsRepository,
             bookmarkRepository: BookmarkRepository,
+            highlightRepository: HighlightRepository,
             applicationScope: CoroutineScope,
         ) = viewModelFactory {
             initializer {
@@ -378,6 +515,7 @@ class ReaderViewModel(
                     preferencesRepository = preferencesRepository,
                     bookSettingsRepository = bookSettingsRepository,
                     bookmarkRepository = bookmarkRepository,
+                    highlightRepository = highlightRepository,
                     applicationScope = applicationScope,
                 )
             }
@@ -388,6 +526,13 @@ class ReaderViewModel(
 /** Marcador con su posición ya decodificada (ver `parsedBookmarks`). */
 private data class ParsedBookmark(
     val bookmark: Bookmark,
+    val locator: Locator?,
+    val location: ReaderLocation?,
+)
+
+/** Resaltado con su posición ya decodificada (ver `parsedHighlights`). */
+private data class ParsedHighlight(
+    val item: HighlightUiItem,
     val locator: Locator?,
     val location: ReaderLocation?,
 )

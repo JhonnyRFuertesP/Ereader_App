@@ -10,9 +10,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ereaderjf.R
+import com.ereaderjf.domain.model.Highlight
 import com.ereaderjf.ui.theme.EreaderJFTheme
 
 /**
@@ -40,6 +47,48 @@ fun ReaderProgressBar(
         exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
     ) {
         ReaderProgressContent(navigation)
+    }
+}
+
+/**
+ * Zona inferior del lector: el Snackbar de "Deshacer" al borrar un resaltado
+ * desde su editor, y debajo la barra de progreso.
+ *
+ * El editor se cierra al borrar, por eso el aviso sale aquí y no en él. Este
+ * `ComposeView` es `wrap_content`: sin aviso ni controles mide 0 y no roba
+ * toques al libro; mientras se ve el aviso, solo ocupa su franja.
+ */
+@Composable
+fun ReaderBottomArea(
+    controlsVisible: Boolean,
+    navigation: ReaderNavigationUiState,
+    highlightPendingUndo: Highlight?,
+    onUndoHighlight: (Highlight) -> Unit,
+    onUndoShown: () -> Unit,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val message = stringResource(R.string.reader_highlight_deleted)
+    val undoLabel = stringResource(R.string.reader_undo)
+
+    LaunchedEffect(highlightPendingUndo) {
+        val deleted = highlightPendingUndo ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = undoLabel,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) onUndoHighlight(deleted)
+        onUndoShown()
+    }
+
+    Column {
+        // Con la barra oculta, el aviso se aparta él solo de la barra de
+        // navegación del sistema; con la barra visible ya lo hace ella.
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = if (controlsVisible) Modifier else Modifier.navigationBarsPadding(),
+        )
+        ReaderProgressBar(visible = controlsVisible, navigation = navigation)
     }
 }
 

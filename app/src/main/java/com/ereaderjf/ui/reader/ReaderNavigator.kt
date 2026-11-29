@@ -1,5 +1,6 @@
 package com.ereaderjf.ui.reader
 
+import android.view.ActionMode
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentFactory
 import com.ereaderjf.domain.model.BookFormat
@@ -28,12 +29,21 @@ import org.readium.r2.shared.ExperimentalReadiumApi
  * cambios posteriores llegan con `submitPreferences` desde la Activity.
  */
 @OptIn(ExperimentalReadiumApi::class)
-fun createNavigatorFactory(opened: OpenedBook, settings: ReaderSettings): FragmentFactory =
+fun createNavigatorFactory(
+    opened: OpenedBook,
+    settings: ReaderSettings,
+    selectionCallback: ActionMode.Callback,
+): FragmentFactory =
     when (opened.format) {
+        // Solo EPUB lleva el menú de selección propio: el navigator PDF de
+        // Readium no permite seleccionar ni resaltar.
         BookFormat.EPUB -> EpubNavigatorFactory(opened.publication)
             .createFragmentFactory(
                 initialLocator = opened.initialLocator,
                 initialPreferences = settings.toEpubPreferences(),
+                configuration = EpubNavigatorFragment.Configuration(
+                    selectionActionModeCallback = selectionCallback,
+                ),
             )
 
         BookFormat.PDF -> PdfNavigatorFactory(opened.publication, PdfiumEngineProvider())
