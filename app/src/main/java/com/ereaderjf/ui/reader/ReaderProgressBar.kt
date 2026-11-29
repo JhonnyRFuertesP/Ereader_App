@@ -6,9 +6,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -16,16 +19,21 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ereaderjf.R
+import com.ereaderjf.domain.model.AutoAdvanceSpeed
 import com.ereaderjf.domain.model.Highlight
 import com.ereaderjf.ui.theme.EreaderJFTheme
 
@@ -40,15 +48,29 @@ import com.ereaderjf.ui.theme.EreaderJFTheme
 fun ReaderProgressBar(
     visible: Boolean,
     navigation: ReaderNavigationUiState,
+    autoAdvance: AutoAdvanceUiState?,
 ) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
         exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
     ) {
-        ReaderProgressContent(navigation)
+        ReaderProgressContent(navigation, autoAdvance)
     }
 }
+
+/**
+ * Estado y eventos del avance automático para la barra inferior.
+ *
+ * @param speed nivel 1..10 (ajuste general).
+ */
+class AutoAdvanceUiState(
+    val isPlaying: Boolean,
+    val speed: Int,
+    val onTogglePlay: () -> Unit,
+    val onSlower: () -> Unit,
+    val onFaster: () -> Unit,
+)
 
 /**
  * Zona inferior del lector: el Snackbar de "Deshacer" al borrar un resaltado
@@ -62,6 +84,7 @@ fun ReaderProgressBar(
 fun ReaderBottomArea(
     controlsVisible: Boolean,
     navigation: ReaderNavigationUiState,
+    autoAdvance: AutoAdvanceUiState,
     highlightPendingUndo: Highlight?,
     onUndoHighlight: (Highlight) -> Unit,
     onUndoShown: () -> Unit,
@@ -88,7 +111,7 @@ fun ReaderBottomArea(
             hostState = snackbarHostState,
             modifier = if (controlsVisible) Modifier else Modifier.navigationBarsPadding(),
         )
-        ReaderProgressBar(visible = controlsVisible, navigation = navigation)
+        ReaderProgressBar(visible = controlsVisible, navigation = navigation, autoAdvance = autoAdvance)
     }
 }
 
@@ -98,31 +121,78 @@ fun ReaderBottomArea(
  * `Surface` la cubre igualmente.
  */
 @Composable
-private fun ReaderProgressContent(navigation: ReaderNavigationUiState) {
+private fun ReaderProgressContent(
+    navigation: ReaderNavigationUiState,
+    autoAdvance: AutoAdvanceUiState?,
+) {
     val progressText = progressText(navigation)
 
     Surface(shadowElevation = 3.dp) {
-        Column(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         ) {
-            navigation.chapterTitle?.let { title ->
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                navigation.chapterTitle?.let { title ->
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                progressText?.let { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            progressText?.let { text ->
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            autoAdvance?.let { AutoAdvanceControls(it) }
+        }
+    }
+}
+
+/**
+ * `[−] 4 [+] [▶]`. La velocidad se puede cambiar también en pausa; si está
+ * avanzando, el cambio se aplica al momento.
+ */
+@Composable
+private fun AutoAdvanceControls(state: AutoAdvanceUiState) {
+    val speedDescription = stringResource(R.string.reader_auto_speed_description, state.speed)
+    val slowerDescription = stringResource(R.string.reader_auto_slower)
+    val fasterDescription = stringResource(R.string.reader_auto_faster)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            onClick = state.onSlower,
+            enabled = state.speed > AutoAdvanceSpeed.MIN,
+            modifier = Modifier.semantics { contentDescription = slowerDescription },
+        ) {
+            Text(stringResource(R.string.reader_step_decrease_label))
+        }
+        Text(
+            text = stringResource(R.string.reader_auto_speed_value, state.speed),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.semantics { contentDescription = speedDescription },
+        )
+        TextButton(
+            onClick = state.onFaster,
+            enabled = state.speed < AutoAdvanceSpeed.MAX,
+            modifier = Modifier.semantics { contentDescription = fasterDescription },
+        ) {
+            Text(stringResource(R.string.reader_step_increase_label))
+        }
+        IconButton(onClick = state.onTogglePlay) {
+            Icon(
+                painter = painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                contentDescription = stringResource(
+                    if (state.isPlaying) R.string.reader_auto_pause else R.string.reader_auto_play,
+                ),
+            )
         }
     }
 }
@@ -158,6 +228,7 @@ private fun EpubProgressPreview() {
     EreaderJFTheme(dynamicColor = false) {
         ReaderProgressContent(
             ReaderNavigationUiState(chapterTitle = "Capítulo 3. El viaje", percent = 42),
+            previewAutoAdvance(isPlaying = false),
         )
     }
 }
@@ -168,6 +239,15 @@ private fun PdfProgressPreview() {
     EreaderJFTheme(dynamicColor = false) {
         ReaderProgressContent(
             ReaderNavigationUiState(chapterTitle = "Introducción", percent = 4, page = 12, pageCount = 300),
+            previewAutoAdvance(isPlaying = true),
         )
     }
 }
+
+private fun previewAutoAdvance(isPlaying: Boolean) = AutoAdvanceUiState(
+    isPlaying = isPlaying,
+    speed = AutoAdvanceSpeed.DEFAULT,
+    onTogglePlay = {},
+    onSlower = {},
+    onFaster = {},
+)

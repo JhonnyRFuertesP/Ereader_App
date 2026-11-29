@@ -57,6 +57,8 @@ fun ReaderControls(
     highlights: List<HighlightUiItem>,
     selectedHighlight: HighlightUiItem?,
     highlightActions: HighlightActions,
+    /** Se abrió el índice o los ajustes (el avance automático se pausa). */
+    onPanelOpened: () -> Unit,
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showToc by rememberSaveable { mutableStateOf(false) }
@@ -71,8 +73,14 @@ fun ReaderControls(
             onBack = onBack,
             isBookmarked = navigation.currentPageBookmarked,
             onToggleBookmark = onToggleBookmark,
-            onOpenToc = { showToc = true },
-            onOpenSettings = { showSettings = true },
+            onOpenToc = {
+                onPanelOpened()
+                showToc = true
+            },
+            onOpenSettings = {
+                onPanelOpened()
+                showSettings = true
+            },
         )
     }
 

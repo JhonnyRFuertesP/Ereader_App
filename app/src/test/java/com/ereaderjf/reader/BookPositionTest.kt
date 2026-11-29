@@ -126,4 +126,17 @@ class BookPositionTest {
             sortedByBookPosition(items, listOf("libro.pdf")) { it.location }.map { it.name },
         )
     }
+
+    // --- isLastResource --------------------------------------------------------
+
+    @Test
+    fun `last resource is detected with normalized hrefs`() {
+        assertTrue(isLastResource("/OEBPS/Text/../c3.xhtml#fin", readingOrder))
+        assertFalse(isLastResource("OEBPS/c2.xhtml", readingOrder))
+    }
+
+    @Test
+    fun `empty reading order counts as last resource`() {
+        assertTrue(isLastResource("c1.xhtml", emptyList()))
+    }
 }

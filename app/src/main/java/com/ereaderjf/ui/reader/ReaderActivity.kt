@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.View
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -23,11 +24,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ereaderjf.EreaderApplication
 import com.ereaderjf.R
+import com.ereaderjf.domain.model.AutoAdvanceEvent
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.PositionSavePolicy
 import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.domain.model.effectiveReaderSettings
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -37,6 +44,9 @@ import org.readium.r2.navigator.OverflowableNavigator
 import org.readium.r2.navigator.SelectableNavigator
 import org.readium.r2.navigator.VisualNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.input.DragEvent
+import org.readium.r2.navigator.input.InputListener
+import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.navigator.pdf.PdfNavigatorFragment
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -73,6 +83,8 @@ class ReaderActivity : FragmentActivity() {
     }
 
     private var navigator: Navigator? = null
+
+    private var autoAdvanceController: AutoAdvanceController? = null
 
     /**
      * Últimos ajustes que tiene el navigator (los iniciales de la factory o los
@@ -116,7 +128,10 @@ class ReaderActivity : FragmentActivity() {
                 settings = initialSettings,
                 // Solo se usa al seleccionar texto, cuando el navigator y el
                 // ViewModel ya existen; crearlo aquí no los necesita aún.
-                selectionCallback = SelectionActionModeCallback(::onSelectionAction),
+                selectionCallback = SelectionActionModeCallback(
+                    onAction = ::onSelectionAction,
+                    onSelectionStarted = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.SELECTION_STARTED) },
+                ),
             )
         } else {
             createDummyNavigatorFactory()
@@ -222,6 +237,7 @@ class ReaderActivity : FragmentActivity() {
                     highlights = highlights,
                     selectedHighlight = selectedHighlight,
                     highlightActions = highlightActions,
+                    onPanelOpened = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.PANEL_OPENED) },
                 )
             }
         }
@@ -232,11 +248,20 @@ class ReaderActivity : FragmentActivity() {
             val navigation by viewModel.navigation.collectAsStateWithLifecycle()
 
             val pendingUndo by viewModel.highlightPendingUndo.collectAsStateWithLifecycle()
+            val autoAdvancePlaying by viewModel.autoAdvancePlaying.collectAsStateWithLifecycle()
+            val autoAdvanceSpeed by viewModel.autoAdvanceSpeed.collectAsStateWithLifecycle()
 
             ReaderControlsTheme(readerTheme = settings.theme) {
                 ReaderBottomArea(
                     controlsVisible = controlsVisible,
                     navigation = navigation,
+                    autoAdvance = AutoAdvanceUiState(
+                        isPlaying = autoAdvancePlaying,
+                        speed = autoAdvanceSpeed,
+                        onTogglePlay = viewModel::toggleAutoAdvance,
+                        onSlower = viewModel::decreaseAutoAdvanceSpeed,
+                        onFaster = viewModel::increaseAutoAdvanceSpeed,
+                    ),
                     highlightPendingUndo = pendingUndo,
                     onUndoHighlight = viewModel::restoreHighlight,
                     onUndoShown = viewModel::consumeHighlightUndo,
@@ -260,7 +285,7 @@ class ReaderActivity : FragmentActivity() {
      *
      * El debounce evita escribir en Room en cada página o cada píxel de scroll.
      */
-    @OptIn(FlowPreview::class)
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class, ExperimentalReadiumApi::class)
     private fun bindNavigator() {
         val navigator = supportFragmentManager.findFragmentByTag(NAVIGATOR_TAG) as? Navigator
             ?: return
@@ -270,10 +295,22 @@ class ReaderActivity : FragmentActivity() {
         bindHighlights(navigator)
         bindPdfTheme(navigator)
 
+        bindAutoAdvance(navigator)
+
+        // Guardado de posición. En pausa, debounce de 1 s (cuando la posición
+        // deja de cambiar). Con el avance automático la posición cambia sin
+        // parar y el debounce no dispararía nunca: se muestrea como mucho una
+        // vez cada 15 s (y al pausar se guarda en el momento, en el ViewModel).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                navigator.currentLocator
-                    .debounce(POSITION_SAVE_DELAY_MS)
+                viewModel.autoAdvancePlaying
+                    .flatMapLatest { playing ->
+                        if (playing) {
+                            navigator.currentLocator.sample(PositionSavePolicy.SAMPLE_WHILE_PLAYING_MS)
+                        } else {
+                            navigator.currentLocator.debounce(PositionSavePolicy.DEBOUNCE_MS)
+                        }
+                    }
                     .collect { locator -> viewModel.savePosition(locator) }
             }
         }
@@ -297,6 +334,43 @@ class ReaderActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Avance automático: el controlador avanza mientras el ViewModel diga
+     * "reproduciendo" (y con la velocidad guardada), y la pantalla se mantiene
+     * encendida solo entonces. Al salir del lector se pausa en [onStop].
+     */
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun bindAutoAdvance(navigator: Navigator) {
+        if (navigator !is OverflowableNavigator) return
+        val controller = AutoAdvanceController(
+            scope = lifecycleScope,
+            navigator = navigator,
+            isPdf = navigator is PdfNavigatorFragment<*, *>,
+            readingOrder = viewModel.readingOrder,
+            onReachedEnd = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.REACHED_END) },
+        )
+        autoAdvanceController = controller
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(viewModel.autoAdvancePlaying, viewModel.autoAdvanceSpeed, ::Pair)
+                    .distinctUntilChanged()
+                    .collect { (playing, speed) ->
+                        if (playing) controller.start(speed) else controller.stop()
+                        setKeepScreenOn(playing)
+                    }
+            }
+        }
+    }
+
+    private fun setKeepScreenOn(keepOn: Boolean) {
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 
@@ -446,6 +520,22 @@ class ReaderActivity : FragmentActivity() {
         // Solo EPUB: Pdfium declara siempre `scroll = true`, y en PDF queremos
         // mantener el toque central de siempre.
         val isEpub = navigator is EpubNavigatorFragment
+        // PRIMERO de todos: mientras avanza, un toque solo pausa y muestra la
+        // barra (se consume, así un toque en el borde no pasa página además), y
+        // un arrastre pausa sin consumirse (el desplazamiento manual funciona).
+        navigator.addInputListener(
+            object : InputListener {
+                override fun onTap(event: TapEvent): Boolean =
+                    viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.TAP)
+
+                override fun onDrag(event: DragEvent): Boolean {
+                    if (event.type == DragEvent.Type.Start) {
+                        viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.DRAG)
+                    }
+                    return false
+                }
+            },
+        )
         navigator.addInputListener(
             CenterTapListener(
                 navigator = navigator,
@@ -472,6 +562,12 @@ class ReaderActivity : FragmentActivity() {
             return
         }
 
+        // Salir del lector pausa el avance (al volver no se reanuda solo). El
+        // colector de STARTED ya no corre, así que se para aquí directamente.
+        viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.LEFT_READER)
+        autoAdvanceController?.stop()
+        setKeepScreenOn(false)
+
         // El debounce puede descartarse si el usuario sale enseguida; este
         // guardado se lanza igualmente en `applicationScope`, que no se cancela
         // con la Activity.
@@ -483,7 +579,6 @@ class ReaderActivity : FragmentActivity() {
         private const val EXTRA_BOOK_ID = "com.ereaderjf.extra.BOOK_ID"
         private const val NAVIGATOR_TAG = "reader_navigator"
         private const val HIGHLIGHT_DECORATION_GROUP = "highlights"
-        private const val POSITION_SAVE_DELAY_MS = 1000L
 
         fun intent(context: Context, bookId: Long): Intent =
             Intent(context, ReaderActivity::class.java)

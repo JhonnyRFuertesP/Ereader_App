@@ -4,7 +4,9 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.ereaderjf.domain.model.AutoAdvanceSpeed
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -36,7 +38,17 @@ internal object ReaderPreferenceKeys {
     // Fase 7
     /** Ausente = activado (el tema también se aplica a los PDF). */
     val PDF_APPLY_THEME = booleanPreferencesKey("pdf_apply_theme")
+
+    /**
+     * Velocidad del avance automático (1..10). Siempre general, nunca por
+     * libro, y fuera de [ReaderSettings]: "Aplicar a todos" no la toca.
+     */
+    val AUTO_ADVANCE_SPEED = intPreferencesKey("auto_advance_speed")
 }
+
+/** Velocidad guardada → nivel válido; ausente = la de por defecto. */
+internal fun Preferences.toAutoAdvanceSpeed(): Int =
+    AutoAdvanceSpeed.normalize(this[ReaderPreferenceKeys.AUTO_ADVANCE_SPEED] ?: AutoAdvanceSpeed.DEFAULT)
 
 /**
  * "Aplicar a todos los libros": escribe en los generales todos los ajustes

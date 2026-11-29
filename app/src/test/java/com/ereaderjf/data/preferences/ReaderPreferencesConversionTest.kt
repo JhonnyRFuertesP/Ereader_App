@@ -3,6 +3,7 @@ package com.ereaderjf.data.preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
+import com.ereaderjf.domain.model.AutoAdvanceSpeed
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -160,5 +161,22 @@ class ReaderPreferencesConversionTest {
         val prefs = mutablePreferencesOf()
         prefs.putTextAndPage(ReaderSettings(pdfApplyTheme = false))
         assertEquals(false, prefs[ReaderPreferenceKeys.PDF_APPLY_THEME])
+    }
+
+    // --- Velocidad del avance automático -----------------------------------------
+
+    @Test
+    fun `auto advance speed defaults when missing and is clamped`() {
+        assertEquals(AutoAdvanceSpeed.DEFAULT, emptyPreferences().toAutoAdvanceSpeed())
+        assertEquals(7, preferencesOf(ReaderPreferenceKeys.AUTO_ADVANCE_SPEED to 7).toAutoAdvanceSpeed())
+        assertEquals(10, preferencesOf(ReaderPreferenceKeys.AUTO_ADVANCE_SPEED to 50).toAutoAdvanceSpeed())
+        assertEquals(1, preferencesOf(ReaderPreferenceKeys.AUTO_ADVANCE_SPEED to 0).toAutoAdvanceSpeed())
+    }
+
+    @Test
+    fun `apply to all does not touch the auto advance speed`() {
+        val prefs = mutablePreferencesOf(ReaderPreferenceKeys.AUTO_ADVANCE_SPEED to 9)
+        prefs.putTextAndPage(ReaderSettings())
+        assertEquals(9, prefs[ReaderPreferenceKeys.AUTO_ADVANCE_SPEED])
     }
 }

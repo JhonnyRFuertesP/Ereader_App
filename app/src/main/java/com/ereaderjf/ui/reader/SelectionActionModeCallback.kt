@@ -22,9 +22,12 @@ enum class SelectionAction(val itemId: Int) {
  */
 class SelectionActionModeCallback(
     private val onAction: (SelectionAction, ActionMode) -> Unit,
+    /** Se empezó a seleccionar texto (el avance automático se pausa). */
+    private val onSelectionStarted: () -> Unit,
 ) : ActionMode.Callback {
 
     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+        onSelectionStarted()
         menu.add(Menu.NONE, SelectionAction.HIGHLIGHT.itemId, 0, R.string.reader_selection_highlight)
         menu.add(Menu.NONE, SelectionAction.COPY.itemId, 1, R.string.reader_selection_copy)
         menu.add(Menu.NONE, SelectionAction.SHARE.itemId, 2, R.string.reader_selection_share)

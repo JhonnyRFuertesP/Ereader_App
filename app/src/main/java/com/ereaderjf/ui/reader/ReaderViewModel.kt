@@ -16,8 +16,11 @@ import com.ereaderjf.domain.model.ReaderFontFamily
 import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.domain.model.ReaderTextAlign
 import com.ereaderjf.domain.model.ReaderTheme
+import com.ereaderjf.domain.model.autoAdvanceTransition
 import com.ereaderjf.domain.model.effectiveReaderSettings
 import com.ereaderjf.domain.model.generalAfterApplyToAll
+import com.ereaderjf.domain.model.AutoAdvanceEvent
+import com.ereaderjf.domain.model.AutoAdvanceSpeed
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.domain.model.Bookmark
 import com.ereaderjf.domain.model.Highlight
@@ -364,6 +367,8 @@ class ReaderViewModel(
      */
     fun onHighlightTapped(decorationId: String): Boolean {
         val id = decorationId.toLongOrNull() ?: return false
+        // Abre un panel (el editor): si estaba avanzando, se pausa.
+        onAutoAdvanceEvent(AutoAdvanceEvent.PANEL_OPENED)
         selectedHighlightId.value = id
         return true
     }
@@ -487,11 +492,60 @@ class ReaderViewModel(
      */
     fun savePosition(locator: Locator) {
         val locatorJson = locator.toJSON().toString()
+        // Misma posición que la última guardada (p. ej. guardado al pausar y
+        // luego el debounce, u onStop sin haberse movido): no se escribe otra vez.
+        if (locatorJson == lastSavedLocatorJson) return
+        lastSavedLocatorJson = locatorJson
         val progress = (locator.locations.totalProgression ?: 0.0).toFloat()
 
         applicationScope.launch {
             bookRepository.saveReadingPosition(bookId, locatorJson, progress)
         }
+    }
+
+    /** Solo se toca desde el hilo principal (Activity y colectores de UI). */
+    private var lastSavedLocatorJson: String? = null
+
+    // --- Avance automático -----------------------------------------------------
+
+    /** Velocidad 1..10, ajuste general (no por libro). */
+    val autoAdvanceSpeed: StateFlow<Int> = preferencesRepository.autoAdvanceSpeed
+
+    private val _autoAdvancePlaying = MutableStateFlow(false)
+
+    /** Empieza siempre en pausa: solo se reanuda con el botón. */
+    val autoAdvancePlaying: StateFlow<Boolean> = _autoAdvancePlaying.asStateFlow()
+
+    /** Archivos del libro en orden, para que el avance sepa cuál es el último. */
+    val readingOrder: List<String> get() = toc.readingOrder
+
+    /**
+     * Aplica un evento a la máquina de estados pura y ejecuta sus efectos.
+     * Devuelve si el toque debe consumirse (avanzando, un toque solo pausa).
+     */
+    fun onAutoAdvanceEvent(event: AutoAdvanceEvent): Boolean {
+        val transition = autoAdvanceTransition(_autoAdvancePlaying.value, event)
+        _autoAdvancePlaying.value = transition.isPlaying
+        if (transition.showControls) _controlsVisible.value = true
+        if (transition.hideControls) _controlsVisible.value = false
+        if (transition.saveNow) currentLocator.value?.let(::savePosition)
+        return transition.consumeTap
+    }
+
+    /** Botón reproducir / pausa de la barra inferior. */
+    fun toggleAutoAdvance() {
+        onAutoAdvanceEvent(
+            if (_autoAdvancePlaying.value) AutoAdvanceEvent.PAUSE_PRESSED else AutoAdvanceEvent.PLAY_PRESSED,
+        )
+    }
+
+    fun increaseAutoAdvanceSpeed() = changeAutoAdvanceSpeed(+1)
+
+    fun decreaseAutoAdvanceSpeed() = changeAutoAdvanceSpeed(-1)
+
+    private fun changeAutoAdvanceSpeed(delta: Int) {
+        val newSpeed = AutoAdvanceSpeed.normalize(autoAdvanceSpeed.value + delta)
+        applicationScope.launch { preferencesRepository.setAutoAdvanceSpeed(newSpeed) }
     }
 
     override fun onCleared() {

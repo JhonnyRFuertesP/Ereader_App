@@ -106,5 +106,15 @@ private data class BookPositionKey(
         )
 }
 
+/**
+ * ¿[currentHref] es el último archivo de [readingOrder]? Lo usa el avance
+ * automático en EPUB continuo: al llegar al final del último capítulo hay que
+ * pausar, porque `goForward()` de Readium devuelve `true` aunque no avance.
+ */
+fun isLastResource(currentHref: String, readingOrder: List<String>): Boolean {
+    val last = readingOrder.lastOrNull() ?: return true
+    return normalizeHref(currentHref) == normalizeHref(last)
+}
+
 private fun ReaderLocation.pdfPage(): Int? =
     position ?: fragments.firstNotNullOfOrNull(::pageFromFragment)
