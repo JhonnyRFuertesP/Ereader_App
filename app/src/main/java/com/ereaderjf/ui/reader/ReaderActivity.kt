@@ -350,7 +350,9 @@ class ReaderActivity : FragmentActivity() {
             navigator = navigator,
             isPdf = navigator is PdfNavigatorFragment<*, *>,
             readingOrder = viewModel.readingOrder,
+            density = resources.displayMetrics.density,
             onReachedEnd = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.REACHED_END) },
+            onUserMoved = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.DRAG) },
         )
         autoAdvanceController = controller
 

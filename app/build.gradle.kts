@@ -76,6 +76,10 @@ dependencies {
     implementation(libs.readium.streamer)
     implementation(libs.readium.navigator)
     implementation(libs.readium.adapter.pdfium)
+    // Visor que usa el adaptador de Readium por dentro; solo llega en runtime.
+    // Se declara para poder usar su API pública (avance suave en PDF). Debe
+    // tener la MISMA versión que resuelve el adaptador (ver AGENTS.md).
+    implementation(libs.androidpdfviewer)
     implementation(libs.coil.compose)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

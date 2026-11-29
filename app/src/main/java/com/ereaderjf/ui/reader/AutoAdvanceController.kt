@@ -5,6 +5,7 @@ import com.ereaderjf.domain.model.AutoAdvanceSpeed
 import com.ereaderjf.reader.isLastResource
 import com.ereaderjf.reader.isSamePage
 import com.ereaderjf.reader.toc.toReaderLocation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,7 +28,11 @@ class AutoAdvanceController(
     private val navigator: OverflowableNavigator,
     private val isPdf: Boolean,
     private val readingOrder: List<String>,
+    /** Densidad de pantalla: la velocidad está en dp/s y el visor PDF mueve px. */
+    private val density: Float,
     private val onReachedEnd: () -> Unit,
+    /** El usuario movió el PDF a mano mientras avanzaba (pausa como un arrastre). */
+    private val onUserMoved: () -> Unit,
 ) {
 
     private var job: Job? = null
@@ -39,14 +44,42 @@ class AutoAdvanceController(
      */
     fun start(speed: Int) {
         job?.cancel()
-        val mode = AutoAdvanceMode.from(isPdf = isPdf, isScrollingEpub = navigator.overflow.value.scroll)
+        // El visor de PDF se busca cada vez: si no está (p. ej. un cambio en
+        // Readium) o no es vertical, se cae al modo por páginas sin fallar.
+        val pdfScroller = if (isPdf) pdfSmoothScroller() else null
+        val mode = AutoAdvanceMode.from(
+            isPdf = isPdf,
+            isScrollingEpub = navigator.overflow.value.scroll,
+            isVerticalPdf = pdfScroller != null,
+        )
         val epub = navigator as? EpubNavigatorFragment
         job = scope.launch {
-            if (mode == AutoAdvanceMode.SMOOTH_SCROLL && epub != null) {
-                smoothScroll(epub, speed)
-            } else {
-                pageInterval(speed)
+            when {
+                mode == AutoAdvanceMode.SMOOTH_SCROLL && epub != null -> smoothScroll(epub, speed)
+                mode == AutoAdvanceMode.PDF_SMOOTH_SCROLL && pdfScroller != null -> pdfSmoothScroll(pdfScroller, speed)
+                else -> pageInterval(speed)
             }
+        }
+    }
+
+    /** `null` si no se encuentra el visor, no es vertical o no hay nada que desplazar. */
+    private fun pdfSmoothScroller(): PdfSmoothScroller? {
+        val pdfView = PdfSmoothScroller.findPdfView(navigator.publicationView) ?: return null
+        return PdfSmoothScroller(pdfView, density).takeIf { it.canScroll }
+    }
+
+    /**
+     * PDF vertical: desplazamiento suave. Si el visor falla por algo que no
+     * esperamos (es una API de una librería ajena), se sigue avanzando por
+     * páginas en lugar de cerrar la app.
+     */
+    private suspend fun pdfSmoothScroll(scroller: PdfSmoothScroller, speed: Int) {
+        try {
+            scroller.run(speed = speed, onUserMoved = onUserMoved, onReachedEnd = onReachedEnd)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            pageInterval(speed)
         }
     }
 

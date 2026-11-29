@@ -1,5 +1,7 @@
 package com.ereaderjf.domain.model
 
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.pow
 
 /**
@@ -51,21 +53,30 @@ object AutoAdvanceSpeed {
 
 /** Cómo avanza el libro. */
 enum class AutoAdvanceMode {
-    /** Desplazamiento suave (EPUB en modo continuo). */
+    /** Desplazamiento suave (EPUB en modo continuo), con un bucle JS. */
     SMOOTH_SCROLL,
 
-    /** Pasar de página cada N segundos (EPUB paginado y PDF). */
+    /** Desplazamiento suave de un PDF con eje vertical, moviendo su visor. */
+    PDF_SMOOTH_SCROLL,
+
+    /** Pasar de página cada N segundos (EPUB paginado y PDF horizontal). */
     PAGE_INTERVAL;
 
     companion object {
         /**
-         * PDF siempre por páginas: el visor de PDF no avisa del cambio de
-         * página si se desplaza por código, así que la posición no se
-         * actualizaría. [isScrollingEpub] es el estado real del navigator
+         * [isScrollingEpub] es el estado real del navigator EPUB
          * (`overflow.scroll`), que también cubre el texto vertical.
+         * [isVerticalPdf]: el visor de PDF está en eje vertical; en horizontal
+         * ajusta a página completa y se avanza por páginas. Si en el momento
+         * no se puede usar el visor (no se encuentra), quien llama pasa
+         * `false` y se cae al modo por páginas.
          */
-        fun from(isPdf: Boolean, isScrollingEpub: Boolean): AutoAdvanceMode =
-            if (!isPdf && isScrollingEpub) SMOOTH_SCROLL else PAGE_INTERVAL
+        fun from(isPdf: Boolean, isScrollingEpub: Boolean, isVerticalPdf: Boolean = false): AutoAdvanceMode =
+            when {
+                isPdf && isVerticalPdf -> PDF_SMOOTH_SCROLL
+                !isPdf && isScrollingEpub -> SMOOTH_SCROLL
+                else -> PAGE_INTERVAL
+            }
     }
 }
 
@@ -130,3 +141,67 @@ object PositionSavePolicy {
     const val DEBOUNCE_MS: Long = 1_000
     const val SAMPLE_WHILE_PLAYING_MS: Long = 15_000
 }
+
+// --- PDF vertical: desplazamiento suave (por fotograma) --------------------------
+
+/**
+ * Píxeles enteros que mover en este fotograma y fracción que queda.
+ *
+ * Mismo criterio que el bucle JS del EPUB: se usa el tiempo REAL entre
+ * fotogramas ([dtMs], limitado a [MAX_FRAME_MS] para no dar un salto tras una
+ * pausa del sistema) y se acumula la fracción en [carry], moviendo solo
+ * píxeles enteros (a velocidad baja el avance por fotograma es < 1 px).
+ */
+data class ScrollStep(val pixels: Int, val carry: Double)
+
+const val MAX_FRAME_MS: Double = 100.0
+
+fun scrollStep(carry: Double, pixelsPerSecond: Double, dtMs: Double): ScrollStep {
+    val dt = if (dtMs.isFinite()) dtMs.coerceIn(0.0, MAX_FRAME_MS) else 0.0
+    val total = carry + pixelsPerSecond.coerceAtLeast(0.0) * dt / 1000
+    val whole = floor(total).toInt()
+    return ScrollStep(pixels = whole, carry = total - whole)
+}
+
+object PdfSmoothScrollPolicy {
+    /**
+     * Cada cuánto se fija la posición en el visor (`setPositionOffset`): eso
+     * recalcula la página actual (Readium se entera) y carga las zonas nuevas
+     * de la página (`loadPages`). No hace falta en cada fotograma.
+     */
+    const val PAGE_UPDATE_INTERVAL_MS: Long = 250
+
+    /**
+     * `positionOffset` (0..1, el visor lo limita) que indica el final. Exacto
+     * a propósito: un umbral como 0,999 es relativo al documento y, en un PDF
+     * de millones de píxeles, pararía casi una página antes. La señal
+     * principal es que el visor no se pueda mover (ver [pdfScrollEnded]).
+     */
+    const val END_POSITION_OFFSET: Float = 1f
+}
+
+/**
+ * ¿Se llegó al final del documento? Sí si se pidió avanzar y el visor no se
+ * movió (`moveTo` se queda en el tope), o si la posición relativa es 1.
+ */
+fun pdfScrollEnded(offsetBeforePx: Double, offsetAfterPx: Double, requestedPx: Int, positionOffset: Float): Boolean =
+    positionOffset >= PdfSmoothScrollPolicy.END_POSITION_OFFSET ||
+        (requestedPx > 0 && abs(offsetAfterPx - offsetBeforePx) < 0.5)
+
+/**
+ * Margen para [movedByUser]. El desplazamiento del visor es un `Float` en
+ * píxeles y, al fijarlo con `setPositionOffset`, pasa además por una fracción
+ * `Float` del documento: en documentos muy largos (millones de px) el redondeo
+ * ya mueve varios píxeles por sí solo. El margen crece con la magnitud
+ * (`Float` tiene ~7 cifras: error relativo ~1e-7; se deja 1e-6 de holgura) y
+ * nunca baja de 3 px.
+ */
+fun movedByUserTolerancePx(expectedOffsetPx: Double): Double = 3.0 + abs(expectedOffsetPx) * 1e-6
+
+/**
+ * ¿El documento se movió por algo que no fuimos nosotros (dedo, pellizco)?
+ * Se compara al empezar cada fotograma la posición real con la que dejamos
+ * en el anterior.
+ */
+fun movedByUser(expectedOffsetPx: Double, actualOffsetPx: Double): Boolean =
+    abs(actualOffsetPx - expectedOffsetPx) > movedByUserTolerancePx(expectedOffsetPx)
