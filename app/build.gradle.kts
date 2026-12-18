@@ -21,6 +21,13 @@ android {
     }
 
     buildTypes {
+        // Rama version-readium (solo visor de Readium): el debug se instala como
+        // app aparte (com.ereaderjf.readium) con sus propios datos, sin tocar la
+        // app principal (rama main).
+        debug {
+            applicationIdSuffix = ".readium"
+            versionNameSuffix = "-readium"
+        }
         release {
             optimization {
                 enable = true
