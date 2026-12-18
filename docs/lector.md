@@ -49,3 +49,9 @@
 - Panel al 90 % del alto, abierto en la entrada actual. Sin índice → mensaje; en PDF, lista de páginas.
 - **Capítulo actual** (`findCurrentTocIndex`, puro): compara `String`, no `Url`/`Href` (usan `android.net.Uri`, no funcionan en tests JVM). Normaliza href (sin `#ancla`/`?query`, decodifica `%XX`, resuelve `.`/`..`). PDF: mayor `#page=N` ≤ página actual. EPUB: mismo archivo (fragmento si coincide, si no la primera entrada); si el archivo no está en el índice, el anterior más cercano en `readingOrder`. Limitación: en paginado Readium casi nunca da el fragmento.
 - Barra inferior: capítulo + `totalProgression`; en PDF "Página X de Y" (`locations.position` y `positions().size`). **`positions()` solo en PDF**: en EPUB recorre el libro entero.
+
+## Visor abstracto (`ReaderViewer`)
+- El código común (guardado de posición, barra inferior, índice, marcadores, avance automático) depende solo de `ReaderViewer` (`currentLocator`, `go(locator)`, `go(link)`, `goForward`, `isPdf`, `smoothScroller()`), en `ReaderActivity.bindViewer`.
+- Implementaciones: `ReadiumViewer` (navigators de Readium; `EpubSmoothScroller` con el bucle JS y `PdfSmoothScroller` de Pdfium) y `PdfxReaderFragment.viewer` (androidx.pdf, rama experimental).
+- Lo exclusivo de Readium (toques con `InputListener`, decoraciones, ajustes en vivo con `submitPreferences`, menú de selección) sigue en `bindNavigator`.
+

@@ -32,7 +32,7 @@
 - `FLAG_KEEP_SCREEN_ON` solo mientras avanza.
 - Guardado: en pausa `debounce(1 s)`; avanzando `sample(15 s)` y guardado inmediato al pausar. `savePosition` ignora una posición idéntica a la última guardada.
 
-## Experimento androidx.pdf (rama `experimento/androidx-pdf`, prototipo)
+## Experimento androidx.pdf (rama `experimento/androidx-pdf`)
 APIs verificadas en 1.0.0-beta01 (bytecode):
 - Carga: `SandboxedPdfLoader(context, Dispatchers.IO).openDocument(uri, password)` → `PdfDocument` (servicio en proceso aislado); acepta `file://`. `PdfView.pdfDocument = doc`.
 - Selección: `PdfView.currentSelection` (`TextSelection`: `text`, `bounds: List<PdfRect>` con `pageNum` y rectángulo en puntos PDF), `clearCurrentSelection()`, `addOnSelectionChangedListener`.
@@ -40,4 +40,11 @@ APIs verificadas en 1.0.0-beta01 (bytecode):
 - Resaltados: `PdfView.setHighlights(List<Highlight(PdfRect, color)>)`.
 - Página y scroll: `firstVisiblePage`, `visiblePagesCount`, `scrollToPage`, `addOnViewportChangedListener`; es una `View` (`scrollBy`). Sin índice en `PdfDocument` (usar el de Readium).
 - Sin listener de toque: el prototipo usa un `FrameLayout` que observa con `GestureDetector.onSingleTapConfirmed` en `dispatchTouchEvent` sin consumir.
+
+### Integración (visor PDF principal si es compatible)
+- `PdfxReaderFragment` (`ui/reader/pdfx/`, único sitio con tipos de androidx.pdf junto a `PdfxSmoothScroller`) expone `viewer: ReaderViewer`. La Activity lo usa si `PdfxCompatibility.isDeviceSupported()` y hay `Locator` inicial (el guardado o el del primer archivo); si no, Readium.
+- Posición: `Locator` de Readium por página (`publication.positions()[página]`) + punto exacto del centro de pantalla en `otherLocations["ereaderPdfPoint"]` (`scrollToPosition` centra en vertical). Se publica al cambiar de página y como mucho cada 500 ms dentro de la misma. Tras girar la pantalla se restaura con `onSaveInstanceState`; se aplica en `OnFirstContentLoadListener`.
+- Resaltados: tabla `highlights` sin migración; `Locator` de la página + texto + rectángulos en `otherLocations["ereaderPdfAreas"]` (`PdfAnchors.kt`, puro con tests). Se pintan con `setHighlights` en la paleta clara al 30 % (el filtro de tema los transforma). Toque: `viewToPdfPoint` + `highlightAt` → editor de resaltado. Pestaña "Resaltados" también en PDF con este visor.
+- Avance: `PdfxSmoothScroller` (`scrollBy` por fotograma; final con `canScrollVertically(1)`; pausa por movimiento ajeno con `movedByUser` sobre `scrollY`). Sin selector de eje (solo vertical).
+- Pausas: toque (observador propio), selección (`addOnSelectionChangedListener`), paneles y salir, como en Readium.
 

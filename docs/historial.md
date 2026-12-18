@@ -18,5 +18,6 @@ Versiones etiquetadas: `v0.1.0` (hasta Fase 5) y `v0.2.0` (Fase 7).
 - [x] Selector de tema en el panel de ajustes de PDF.
 
 Pendientes sugeridos: copia de seguridad (exportar/importar), CBZ, pulido (icono, nombre, README).
-- [ ] Experimento androidx.pdf (rama): prototipo con `PdfView` en `ui/reader/pdfx/` pendiente de prueba en teléfono.
+- [x] Experimento androidx.pdf (rama): prototipo con `PdfView` probado.
+- [x] Experimento androidx.pdf (rama): integración con `ReaderViewer` (posición, índice, marcadores, resaltados guardados, tema, avance), probada en teléfono.
 

@@ -32,7 +32,7 @@ import kotlin.coroutines.resume
 class PdfSmoothScroller(
     private val pdfView: PDFView,
     private val density: Float,
-) {
+) : SmoothScroller {
 
     /** Vertical y con algo que desplazar. */
     val canScroll: Boolean get() = pdfView.isSwipeVertical && !pdfView.documentFitsView()
@@ -44,7 +44,7 @@ class PdfSmoothScroller(
      * La velocidad es la misma escala que el EPUB continuo, en dp/s; aquí se
      * pasa a píxeles reales con la densidad de pantalla.
      */
-    suspend fun run(speed: Int, onUserMoved: () -> Unit, onReachedEnd: () -> Unit) {
+    override suspend fun run(speed: Int, onUserMoved: () -> Unit, onReachedEnd: () -> Unit) {
         pdfView.stopFling()
         val pixelsPerSecond = AutoAdvanceSpeed.scrollPixelsPerSecond(speed) * density
 

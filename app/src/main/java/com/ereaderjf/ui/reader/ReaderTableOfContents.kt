@@ -78,6 +78,8 @@ private enum class ReaderPanelTab(@StringRes val label: Int) {
 @Composable
 fun ReaderTocSheet(
     format: BookFormat,
+    /** EPUB, o PDF con el visor de androidx.pdf (el de Readium no resalta). */
+    highlightsAvailable: Boolean,
     navigation: ReaderNavigationUiState,
     onDismiss: () -> Unit,
     onEntrySelected: (Int) -> Unit,
@@ -89,7 +91,7 @@ fun ReaderTocSheet(
     theme: ReaderTheme,
     highlightActions: HighlightActions,
 ) {
-    val tabs = ReaderPanelTab.entries.filter { it != ReaderPanelTab.HIGHLIGHTS || format == BookFormat.EPUB }
+    val tabs = ReaderPanelTab.entries.filter { it != ReaderPanelTab.HIGHLIGHTS || highlightsAvailable }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }

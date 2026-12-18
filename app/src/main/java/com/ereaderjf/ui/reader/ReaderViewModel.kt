@@ -25,7 +25,11 @@ import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.domain.model.Bookmark
 import com.ereaderjf.domain.model.Highlight
 import com.ereaderjf.domain.model.HighlightColor
+import com.ereaderjf.reader.PdfAnchorKeys
+import com.ereaderjf.reader.PdfArea
 import com.ereaderjf.reader.ReaderRepository
+import com.ereaderjf.reader.decodePdfAreas
+import com.ereaderjf.reader.encodePdfAreas
 import com.ereaderjf.reader.decodeOrNull
 import com.ereaderjf.reader.isSamePage
 import com.ereaderjf.reader.sortedByBookPosition
@@ -149,11 +153,24 @@ class ReaderViewModel(
                     ),
                     locator = locator,
                     location = location,
+                    pdfAreas = decodePdfAreas(locator?.locations?.otherLocations?.get(PdfAnchorKeys.AREAS)),
                 )
             }
             sortedByBookPosition(parsed, toc.readingOrder) { it.location }
         }
         .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * Resaltados de PDF para el visor de androidx.pdf: color y rectángulos
+     * por página (guardados en el `Locator`, ver `PdfAnchorKeys.AREAS`). El
+     * tinte lo decide la Activity.
+     */
+    val pdfHighlights: StateFlow<List<PdfHighlightAreas>> = parsedHighlights
+        .map { list ->
+            list.filter { it.pdfAreas.isNotEmpty() }
+                .map { PdfHighlightAreas(it.item.highlight.id, it.item.highlight.color, it.pdfAreas) }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Resaltados para la pestaña del panel, ya ordenados. */
@@ -357,6 +374,24 @@ class ReaderViewModel(
         applicationScope.launch {
             highlightRepository.add(bookId, locatorJson, HighlightColor.DEFAULT)
         }
+    }
+
+    /**
+     * "Resaltar" en el visor de androidx.pdf: se guarda en la misma tabla, con
+     * el `Locator` de Readium de la página (compatible con el otro visor), el
+     * texto y los rectángulos en `otherLocations`. Sin posiciones aún cargadas
+     * no se puede construir el `Locator`, y no se guarda.
+     */
+    fun addPdfHighlight(text: String, areas: List<PdfArea>) {
+        val firstArea = areas.minWithOrNull(compareBy<PdfArea> { it.pageIndex }.thenBy { it.top }) ?: return
+        val base = pdfPositions.value.getOrNull(firstArea.pageIndex) ?: return
+        val locator = base.copy(
+            text = Locator.Text(highlight = text),
+            locations = base.locations.copy(
+                otherLocations = base.locations.otherLocations + (PdfAnchorKeys.AREAS to encodePdfAreas(areas)),
+            ),
+        )
+        addHighlight(locator)
     }
 
     /**
@@ -591,4 +626,9 @@ private data class ParsedHighlight(
     val item: HighlightUiItem,
     val locator: Locator?,
     val location: ReaderLocation?,
+    /** Solo resaltados creados con el visor de androidx.pdf. */
+    val pdfAreas: List<PdfArea>,
 )
+
+/** Resaltado de PDF listo para pintar en el visor de androidx.pdf. */
+data class PdfHighlightAreas(val id: Long, val color: HighlightColor, val areas: List<PdfArea>)

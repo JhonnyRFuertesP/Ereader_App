@@ -101,6 +101,8 @@ private enum class PendingConfirmation { USE_GENERAL, APPLY_TO_ALL }
 @Composable
 fun ReaderSettingsSheet(
     format: BookFormat,
+    /** El visor de androidx.pdf solo desplaza en vertical: sin selector de eje. */
+    showPdfScrollAxis: Boolean,
     settings: ReaderSettings,
     usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
@@ -113,6 +115,7 @@ fun ReaderSettingsSheet(
     ) {
         ReaderSettingsContent(
             format = format,
+            showPdfScrollAxis = showPdfScrollAxis,
             settings = settings,
             usesBookSettings = usesBookSettings,
             fontPreviews = fontPreviews,
@@ -130,6 +133,7 @@ fun ReaderSettingsSheet(
 @Composable
 private fun ReaderSettingsContent(
     format: BookFormat,
+    showPdfScrollAxis: Boolean = true,
     settings: ReaderSettings,
     usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
@@ -156,13 +160,15 @@ private fun ReaderSettingsContent(
             BookFormat.EPUB -> EpubSettings(settings, fontPreviews, actions)
 
             BookFormat.PDF -> {
-                SettingLabel(R.string.reader_pdf_scroll)
-                ChoiceRow(
-                    options = PdfScrollAxis.entries,
-                    selected = settings.pdfScrollAxis,
-                    labelRes = { it.labelRes() },
-                    onSelected = actions.onPdfScrollAxisSelected,
-                )
+                if (showPdfScrollAxis) {
+                    SettingLabel(R.string.reader_pdf_scroll)
+                    ChoiceRow(
+                        options = PdfScrollAxis.entries,
+                        selected = settings.pdfScrollAxis,
+                        labelRes = { it.labelRes() },
+                        onSelected = actions.onPdfScrollAxisSelected,
+                    )
+                }
                 // --- Tema (global, igual que en EPUB) ---
                 SectionDivider()
                 SectionHeader(R.string.reader_theme)

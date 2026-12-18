@@ -26,13 +26,17 @@ import com.ereaderjf.EreaderApplication
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.AutoAdvanceEvent
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.HighlightColor
+import com.ereaderjf.domain.model.ReaderTheme
 import com.ereaderjf.ui.reader.pdfx.PdfxCompatibility
-import com.ereaderjf.ui.reader.pdfx.PdfxPrototypeFragment
+import com.ereaderjf.ui.reader.pdfx.PdfxHighlight
+import com.ereaderjf.ui.reader.pdfx.PdfxReaderFragment
 import com.ereaderjf.domain.model.PositionSavePolicy
 import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.domain.model.effectiveReaderSettings
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
@@ -84,7 +88,11 @@ class ReaderActivity : FragmentActivity() {
         )
     }
 
+    /** Navigator de Readium, para lo que es exclusivo de Readium (toques, decoraciones, ajustes, selección). */
     private var navigator: Navigator? = null
+
+    /** Visor en uso (Readium o androidx.pdf), para el código común. */
+    private var viewer: ReaderViewer? = null
 
     private var autoAdvanceController: AutoAdvanceController? = null
 
@@ -154,18 +162,29 @@ class ReaderActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_reader)
 
-        // Experimento: PDF con androidx.pdf si el teléfono es compatible; si no,
-        // el visor de Readium de siempre. EPUB no cambia.
-        val usePdfx = opened.format == BookFormat.PDF && PdfxCompatibility.isDeviceSupported()
+        // Experimento: PDF con androidx.pdf si el teléfono es compatible (y hay
+        // una posición inicial que darle); si no, el visor de Readium de
+        // siempre. EPUB no cambia.
+        val pdfxInitialLocator = if (opened.format == BookFormat.PDF && PdfxCompatibility.isDeviceSupported()) {
+            opened.initialLocator
+                ?: opened.publication.readingOrder.firstOrNull()?.let(opened.publication::locatorFromLink)
+        } else {
+            null
+        }
+        val usePdfx = pdfxInitialLocator != null
 
         if (savedInstanceState == null) {
             if (opened.format == BookFormat.PDF) showPdfxDeviceInfo(usePdfx)
             supportFragmentManager.commitNow {
-                if (usePdfx) {
+                if (pdfxInitialLocator != null) {
                     add(
                         R.id.reader_fragment_container,
-                        PdfxPrototypeFragment::class.java,
-                        PdfxPrototypeFragment.arguments(opened.filePath),
+                        PdfxReaderFragment::class.java,
+                        PdfxReaderFragment.arguments(
+                            bookId = bookId,
+                            filePath = opened.filePath,
+                            initialLocatorJson = pdfxInitialLocator.toJSON().toString(),
+                        ),
                         PDFX_TAG,
                     )
                 } else {
@@ -182,8 +201,8 @@ class ReaderActivity : FragmentActivity() {
         }
 
         bindNavigator()
-        bindPdfxPrototype()
-        bindControls(opened.format)
+        bindPdfx()
+        bindControls(opened.format, usesPdfxViewer = usePdfx)
     }
 
     /**
@@ -193,7 +212,7 @@ class ReaderActivity : FragmentActivity() {
      * ([ReaderControlsTheme]): claro, sepia cálido u oscuro, para que barras y
      * paneles casen con la página.
      */
-    private fun bindControls(format: BookFormat) {
+    private fun bindControls(format: BookFormat, usesPdfxViewer: Boolean) {
         // Fuentes de muestra del panel: se preparan una vez aquí porque
         // necesitan `assets`, y los composables no deben tocar el Context.
         val fontPreviews = previewFontFamilies(assets)
@@ -239,6 +258,7 @@ class ReaderActivity : FragmentActivity() {
                     visible = controlsVisible,
                     title = title,
                     format = format,
+                    usesPdfxViewer = usesPdfxViewer,
                     settings = settings,
                     usesBookSettings = usesBookSettings,
                     fontPreviews = fontPreviews,
@@ -298,11 +318,10 @@ class ReaderActivity : FragmentActivity() {
     }
 
     /**
-     * Guarda la posición cuando el navigator deja de moverse un segundo.
-     *
-     * El debounce evita escribir en Room en cada página o cada píxel de scroll.
+     * Navigator de Readium: lo exclusivo de Readium (toques, decoraciones,
+     * filtro de tema en Pdfium, ajustes en vivo) y, después, el código común
+     * a través de [ReadiumViewer].
      */
-    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class, ExperimentalReadiumApi::class)
     private fun bindNavigator() {
         val navigator = supportFragmentManager.findFragmentByTag(NAVIGATOR_TAG) as? Navigator
             ?: return
@@ -311,34 +330,6 @@ class ReaderActivity : FragmentActivity() {
         registerTapListeners(navigator)
         bindHighlights(navigator)
         bindPdfTheme(navigator)
-
-        bindAutoAdvance(navigator)
-
-        // Guardado de posición. En pausa, debounce de 1 s (cuando la posición
-        // deja de cambiar). Con el avance automático la posición cambia sin
-        // parar y el debounce no dispararía nunca: se muestrea como mucho una
-        // vez cada 15 s (y al pausar se guarda en el momento, en el ViewModel).
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.autoAdvancePlaying
-                    .flatMapLatest { playing ->
-                        if (playing) {
-                            navigator.currentLocator.sample(PositionSavePolicy.SAMPLE_WHILE_PLAYING_MS)
-                        } else {
-                            navigator.currentLocator.debounce(PositionSavePolicy.DEBOUNCE_MS)
-                        }
-                    }
-                    .collect { locator -> viewModel.savePosition(locator) }
-            }
-        }
-
-        // Sin debounce, aparte del guardado: el capítulo y la página de la
-        // barra inferior y del índice se actualizan en cuanto cambia la página.
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                navigator.currentLocator.collect(viewModel::onLocatorChanged)
-            }
-        }
 
         // Cambios de ajustes en vivo: el navigator se actualiza sin recrearse,
         // así que la posición de lectura se conserva.
@@ -350,6 +341,51 @@ class ReaderActivity : FragmentActivity() {
                         appliedSettings = settings
                     }
                 }
+            }
+        }
+
+        bindViewer(
+            ReadiumViewer(
+                navigator = navigator,
+                readingOrder = viewModel.readingOrder,
+                density = resources.displayMetrics.density,
+            ),
+        )
+    }
+
+    /**
+     * Código común a cualquier visor ([ReaderViewer]): avance automático,
+     * guardado de posición y posición actual (barra inferior, índice,
+     * marcadores).
+     */
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    private fun bindViewer(viewer: ReaderViewer) {
+        this.viewer = viewer
+        bindAutoAdvance(viewer)
+
+        // Guardado de posición. En pausa, debounce de 1 s (cuando la posición
+        // deja de cambiar). Con el avance automático la posición cambia sin
+        // parar y el debounce no dispararía nunca: se muestrea como mucho una
+        // vez cada 15 s (y al pausar se guarda en el momento, en el ViewModel).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.autoAdvancePlaying
+                    .flatMapLatest { playing ->
+                        if (playing) {
+                            viewer.currentLocator.sample(PositionSavePolicy.SAMPLE_WHILE_PLAYING_MS)
+                        } else {
+                            viewer.currentLocator.debounce(PositionSavePolicy.DEBOUNCE_MS)
+                        }
+                    }
+                    .collect { locator -> viewModel.savePosition(locator) }
+            }
+        }
+
+        // Sin debounce, aparte del guardado: el capítulo y la página de la
+        // barra inferior y del índice se actualizan en cuanto cambia la página.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewer.currentLocator.collect(viewModel::onLocatorChanged)
             }
         }
     }
@@ -366,13 +402,33 @@ class ReaderActivity : FragmentActivity() {
     }
 
     /**
-     * Experimento: conecta el prototipo de androidx.pdf (si es el visor en uso)
-     * con la barra del lector y el filtro de tema. Solo conoce nuestra clase
-     * del prototipo, ningún tipo de androidx.pdf.
+     * Visor PDF de androidx.pdf (si es el que se usa): toques, selección,
+     * resaltados y filtro de tema, y el código común a través de su
+     * [ReaderViewer]. Solo conoce nuestras clases del paquete `pdfx`, ningún
+     * tipo de androidx.pdf.
      */
-    private fun bindPdfxPrototype() {
-        val fragment = supportFragmentManager.findFragmentByTag(PDFX_TAG) as? PdfxPrototypeFragment ?: return
-        fragment.onSingleTap = viewModel::toggleControls
+    private fun bindPdfx() {
+        val fragment = supportFragmentManager.findFragmentByTag(PDFX_TAG) as? PdfxReaderFragment ?: return
+
+        // Avanzando, un toque solo pausa y muestra la barra; en pausa, muestra/oculta.
+        fragment.onSingleTap = {
+            if (!viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.TAP)) viewModel.toggleControls()
+        }
+        fragment.onHighlightTapped = { id -> viewModel.onHighlightTapped(id.toString()) }
+        fragment.onHighlightRequested = viewModel::addPdfHighlight
+        fragment.onSelectionStarted = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.SELECTION_STARTED) }
+
+        // El visor pinta el color tal cual y el filtro de tema lo transforma
+        // después: se usa la paleta clara con transparencia (como Readium en EPUB).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.pdfHighlights.collect { list ->
+                    fragment.setHighlights(
+                        list.map { PdfxHighlight(it.id, pdfxHighlightColor(it.color), it.areas) },
+                    )
+                }
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -385,6 +441,14 @@ class ReaderActivity : FragmentActivity() {
                     }
             }
         }
+
+        bindViewer(fragment.viewer)
+    }
+
+    /** Tinte claro con la misma transparencia que Readium usa en EPUB (`HIGHLIGHT_ALPHA`). */
+    private fun pdfxHighlightColor(color: HighlightColor): Int {
+        val alpha = (HIGHLIGHT_ALPHA * 255).roundToInt()
+        return (alpha shl 24) or (highlightTint(color, ReaderTheme.LIGHT) and 0x00FFFFFF)
     }
 
     /**
@@ -392,15 +456,10 @@ class ReaderActivity : FragmentActivity() {
      * "reproduciendo" (y con la velocidad guardada), y la pantalla se mantiene
      * encendida solo entonces. Al salir del lector se pausa en [onStop].
      */
-    @OptIn(ExperimentalReadiumApi::class)
-    private fun bindAutoAdvance(navigator: Navigator) {
-        if (navigator !is OverflowableNavigator) return
+    private fun bindAutoAdvance(viewer: ReaderViewer) {
         val controller = AutoAdvanceController(
             scope = lifecycleScope,
-            navigator = navigator,
-            isPdf = navigator is PdfNavigatorFragment<*, *>,
-            readingOrder = viewModel.readingOrder,
-            density = resources.displayMetrics.density,
+            viewer = viewer,
             onReachedEnd = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.REACHED_END) },
             onUserMoved = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.DRAG) },
         )
@@ -555,7 +614,7 @@ class ReaderActivity : FragmentActivity() {
      */
     private fun goTo(locator: Locator?) {
         if (locator == null) return
-        navigator?.go(locator)
+        viewer?.go(locator)
         viewModel.hideControls()
     }
 
@@ -623,14 +682,14 @@ class ReaderActivity : FragmentActivity() {
         // El debounce puede descartarse si el usuario sale enseguida; este
         // guardado se lanza igualmente en `applicationScope`, que no se cancela
         // con la Activity.
-        navigator?.currentLocator?.value?.let(viewModel::savePosition)
+        viewer?.currentLocator?.value?.let(viewModel::savePosition)
         super.onStop()
     }
 
     companion object {
         private const val EXTRA_BOOK_ID = "com.ereaderjf.extra.BOOK_ID"
         private const val NAVIGATOR_TAG = "reader_navigator"
-        private const val PDFX_TAG = "reader_pdfx_prototype"
+        private const val PDFX_TAG = "reader_pdfx"
         private const val HIGHLIGHT_DECORATION_GROUP = "highlights"
 
         fun intent(context: Context, bookId: Long): Intent =

@@ -42,6 +42,8 @@ fun ReaderControls(
     visible: Boolean,
     title: String?,
     format: BookFormat,
+    /** PDF con el visor de androidx.pdf: resaltados en PDF y sin selector de eje. */
+    usesPdfxViewer: Boolean,
     settings: ReaderSettings,
     usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
@@ -87,6 +89,7 @@ fun ReaderControls(
     if (showToc) {
         ReaderTocSheet(
             format = format,
+            highlightsAvailable = format == BookFormat.EPUB || usesPdfxViewer,
             navigation = navigation,
             onDismiss = { showToc = false },
             onEntrySelected = onTocEntrySelected,
@@ -116,6 +119,7 @@ fun ReaderControls(
     if (showSettings) {
         ReaderSettingsSheet(
             format = format,
+            showPdfScrollAxis = !usesPdfxViewer,
             settings = settings,
             usesBookSettings = usesBookSettings,
             fontPreviews = fontPreviews,
