@@ -63,6 +63,12 @@
     <string name="reader_highlight_delete">Eliminar resaltado</string>
     <string name="reader_highlight_deleted">Resaltado eliminado</string>
     <string name="reader_highlight_text">«%1$s»</string>
+    <string name="pdfx_device_info">PDF · SDK %1$d · extensión S %2$s · visor: %3$s</string>
+    <string name="pdfx_viewer_androidx" translatable="false">androidx.pdf</string>
+    <string name="pdfx_viewer_readium" translatable="false">Readium</string>
+    <string name="pdfx_load_error">androidx.pdf no pudo abrir el PDF: %1$s</string>
+    <string name="pdfx_selection_empty">No hay texto seleccionado.</string>
+    <string name="pdfx_selection_info">Selección · caracteres: %1$d · rectángulos: %2$d · página(s): %3$s</string>
     <string name="reader_toc">Índice</string>
     <string name="reader_toc_empty">Este libro no tiene índice</string>
     <string name="reader_toc_untitled">Sin título</string>

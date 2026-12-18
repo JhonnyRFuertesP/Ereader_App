@@ -2,4 +2,7 @@
 <resources>
 
     <style name="Theme.EreaderJF" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Experimento androidx.pdf: tema Material Components para el PdfView. -->
+    <style name="Theme.EreaderJF.Pdfx" parent="Theme.Material3.Light.NoActionBar" />
 </resources>

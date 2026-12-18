@@ -26,6 +26,8 @@ import com.ereaderjf.EreaderApplication
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.AutoAdvanceEvent
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.ui.reader.pdfx.PdfxCompatibility
+import com.ereaderjf.ui.reader.pdfx.PdfxPrototypeFragment
 import com.ereaderjf.domain.model.PositionSavePolicy
 import com.ereaderjf.domain.model.ReaderSettings
 import com.ereaderjf.domain.model.effectiveReaderSettings
@@ -152,20 +154,35 @@ class ReaderActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_reader)
 
+        // Experimento: PDF con androidx.pdf si el teléfono es compatible; si no,
+        // el visor de Readium de siempre. EPUB no cambia.
+        val usePdfx = opened.format == BookFormat.PDF && PdfxCompatibility.isDeviceSupported()
+
         if (savedInstanceState == null) {
-            // Se añade la clase, no una instancia: el constructor del navigator
-            // es `internal` y es la factory la que lo construye.
+            if (opened.format == BookFormat.PDF) showPdfxDeviceInfo(usePdfx)
             supportFragmentManager.commitNow {
-                add(
-                    R.id.reader_fragment_container,
-                    navigatorClass(opened.format),
-                    null,
-                    NAVIGATOR_TAG,
-                )
+                if (usePdfx) {
+                    add(
+                        R.id.reader_fragment_container,
+                        PdfxPrototypeFragment::class.java,
+                        PdfxPrototypeFragment.arguments(opened.filePath),
+                        PDFX_TAG,
+                    )
+                } else {
+                    // Se añade la clase, no una instancia: el constructor del
+                    // navigator es `internal` y es la factory la que lo construye.
+                    add(
+                        R.id.reader_fragment_container,
+                        navigatorClass(opened.format),
+                        null,
+                        NAVIGATOR_TAG,
+                    )
+                }
             }
         }
 
         bindNavigator()
+        bindPdfxPrototype()
         bindControls(opened.format)
     }
 
@@ -333,6 +350,39 @@ class ReaderActivity : FragmentActivity() {
                         appliedSettings = settings
                     }
                 }
+            }
+        }
+    }
+
+    /** Experimento: SDK y extensión detectados, y qué visor se usa. */
+    private fun showPdfxDeviceInfo(usePdfx: Boolean) {
+        val extension = PdfxCompatibility.currentExtensionS()?.toString() ?: "—"
+        val viewer = getString(if (usePdfx) R.string.pdfx_viewer_androidx else R.string.pdfx_viewer_readium)
+        Toast.makeText(
+            this,
+            getString(R.string.pdfx_device_info, Build.VERSION.SDK_INT, extension, viewer),
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+
+    /**
+     * Experimento: conecta el prototipo de androidx.pdf (si es el visor en uso)
+     * con la barra del lector y el filtro de tema. Solo conoce nuestra clase
+     * del prototipo, ningún tipo de androidx.pdf.
+     */
+    private fun bindPdfxPrototype() {
+        val fragment = supportFragmentManager.findFragmentByTag(PDFX_TAG) as? PdfxPrototypeFragment ?: return
+        fragment.onSingleTap = viewModel::toggleControls
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.settings
+                    .map { settings -> if (settings.pdfApplyTheme) settings.theme else null }
+                    .distinctUntilChanged()
+                    .collect { theme ->
+                        val view = fragment.view ?: return@collect
+                        applyPdfThemeFilter(view, theme?.let(::pdfThemeMatrix))
+                    }
             }
         }
     }
@@ -580,6 +630,7 @@ class ReaderActivity : FragmentActivity() {
     companion object {
         private const val EXTRA_BOOK_ID = "com.ereaderjf.extra.BOOK_ID"
         private const val NAVIGATOR_TAG = "reader_navigator"
+        private const val PDFX_TAG = "reader_pdfx_prototype"
         private const val HIGHLIGHT_DECORATION_GROUP = "highlights"
 
         fun intent(context: Context, bookId: Long): Intent =

@@ -9,3 +9,9 @@
   ./gradlew :app:dependencies --configuration debugRuntimeClasspath | grep -i pdfviewer
   ```
   Debe aparecer una sola versión y sin `->` (que indicaría que Gradle la cambió). Si el adaptador pasa a otra versión, subir `androidPdfViewer` en `libs.versions.toml` a esa misma.
+
+## Experimento androidx.pdf (rama `experimento/androidx-pdf`)
+- `androidx.pdf:pdf-viewer` y `pdf-document-service` **1.0.0-beta01** (ambos `minSdk` 28). `tools:overrideLibrary="androidx.pdf,androidx.pdf.core,androidx.pdf.document.service"` en el manifiesto; su código solo se usa tras `PdfxCompatibility.isDeviceSupported()` (API ≥ 31 y extensión S ≥ 13) y vive solo en `ui/reader/pdfx/`.
+- Efecto en `debugRuntimeClasspath`: `material` 1.10.4 → 1.13.0 (la usa Readium), `customview` 1.0 → 1.2, `autofill` 1.0 → 1.3, `coordinatorlayout` 1.0 → 1.1, `drawerlayout` 1.0 → 1.1.1, `dynamicanimation` 1.0 → 1.1, `kotlin-bom` 1.8.0 → 1.8.22. Nuevas: `viewpager2` 1.1.0-beta02, `cardview`, `graphics-shapes`.
+- El debug de esta rama se instala como `com.ereaderjf.pdfx` (`applicationIdSuffix`), con datos propios.
+

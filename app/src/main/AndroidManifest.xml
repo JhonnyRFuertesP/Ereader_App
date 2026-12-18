@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!--
+      Experimento androidx.pdf: esas librerías piden minSdk 28 y la app es 24.
+      overrideLibrary permite fusionar el manifiesto; su código solo se usa tras
+      comprobar en tiempo de ejecución que el teléfono es compatible
+      (PdfxCompatibility), así que en Android < 9 nunca se carga.
+    -->
+    <uses-sdk tools:overrideLibrary="androidx.pdf,androidx.pdf.core,androidx.pdf.document.service" />
+
     <application
         android:name=".EreaderApplication"
         android:allowBackup="true"

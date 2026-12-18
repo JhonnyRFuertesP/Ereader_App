@@ -31,3 +31,13 @@
 - Máquina de estados pura (`autoAdvanceTransition`): solo el botón reanuda. Pausan: toque (lo intercepta un `InputListener` registrado **el primero**; solo pausa y muestra la barra, se consume), arrastre (EPUB por `onDrag`; PDF vertical por desplazamiento ajeno; PDF horizontal no detectable), abrir índice/ajustes/editor, seleccionar texto (`onCreateActionMode`), salir del lector (`onStop`, también al girar) y llegar al final.
 - `FLAG_KEEP_SCREEN_ON` solo mientras avanza.
 - Guardado: en pausa `debounce(1 s)`; avanzando `sample(15 s)` y guardado inmediato al pausar. `savePosition` ignora una posición idéntica a la última guardada.
+
+## Experimento androidx.pdf (rama `experimento/androidx-pdf`, prototipo)
+APIs verificadas en 1.0.0-beta01 (bytecode):
+- Carga: `SandboxedPdfLoader(context, Dispatchers.IO).openDocument(uri, password)` → `PdfDocument` (servicio en proceso aislado); acepta `file://`. `PdfView.pdfDocument = doc`.
+- Selección: `PdfView.currentSelection` (`TextSelection`: `text`, `bounds: List<PdfRect>` con `pageNum` y rectángulo en puntos PDF), `clearCurrentSelection()`, `addOnSelectionChangedListener`.
+- Menú de selección: `addSelectionMenuItemPreparer { components -> components.add(SelectionMenuComponent(key, label, contentDescription, onClick)) }`; `onClick` es lambda con receptor `SelectionMenuSession` (`close()`).
+- Resaltados: `PdfView.setHighlights(List<Highlight(PdfRect, color)>)`.
+- Página y scroll: `firstVisiblePage`, `visiblePagesCount`, `scrollToPage`, `addOnViewportChangedListener`; es una `View` (`scrollBy`). Sin índice en `PdfDocument` (usar el de Readium).
+- Sin listener de toque: el prototipo usa un `FrameLayout` que observa con `GestureDetector.onSingleTapConfirmed` en `dispatchTouchEvent` sin consumir.
+

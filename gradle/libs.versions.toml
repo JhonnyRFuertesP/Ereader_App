@@ -12,6 +12,7 @@ kotlin = "2.2.10"
 composeBom = "2026.02.01"
 readium = "3.1.2"
 androidPdfViewer = "3.2.8"
+androidxPdf = "1.0.0-beta01"
 coil = "2.7.0"
 ksp = "2.2.10-2.0.2"
 room = "2.8.5"
@@ -40,6 +41,8 @@ readium-navigator = { group = "org.readium.kotlin-toolkit", name = "readium-navi
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 readium-adapter-pdfium = { group = "org.readium.kotlin-toolkit", name = "readium-adapter-pdfium", version.ref = "readium" }
 androidpdfviewer = { group = "com.github.marain87", name = "AndroidPdfViewer", version.ref = "androidPdfViewer" }
+androidx-pdf-viewer = { group = "androidx.pdf", name = "pdf-viewer", version.ref = "androidxPdf" }
+androidx-pdf-document-service = { group = "androidx.pdf", name = "pdf-document-service", version.ref = "androidxPdf" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }

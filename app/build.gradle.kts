@@ -21,6 +21,12 @@ android {
     }
 
     buildTypes {
+        // Rama experimento/androidx-pdf: el debug se instala como app aparte
+        // (com.ereaderjf.pdfx) con sus propios datos, sin tocar la app normal.
+        debug {
+            applicationIdSuffix = ".pdfx"
+            versionNameSuffix = "-pdfx"
+        }
         release {
             optimization {
                 enable = true
@@ -80,6 +86,10 @@ dependencies {
     // Se declara para poder usar su API pública (avance suave en PDF). Debe
     // tener la MISMA versión que resuelve el adaptador (ver AGENTS.md).
     implementation(libs.androidpdfviewer)
+    // Experimento: visor PDF de Jetpack (minSdk 28). Solo se usa tras comprobar
+    // en tiempo de ejecución que el teléfono es compatible (ver AndroidManifest).
+    implementation(libs.androidx.pdf.viewer)
+    implementation(libs.androidx.pdf.document.service)
     implementation(libs.coil.compose)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

@@ -33,6 +33,8 @@ class OpenedBook(
     val initialLocator: Locator?,
     /** Ajustes propios del libro; `null` si usa los generales. */
     val bookSettings: ReaderSettings?,
+    /** Ruta del archivo en `filesDir/books/` (la usa el visor PDF experimental). */
+    val filePath: String,
 )
 
 /**
@@ -163,6 +165,7 @@ class ReaderRepository(
             format = book.format,
             initialLocator = initialLocator,
             bookSettings = bookSettings,
+            filePath = book.filePath,
         )
     }
 }
