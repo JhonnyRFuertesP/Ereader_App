@@ -21,12 +21,6 @@ android {
     }
 
     buildTypes {
-        // Rama experimento/androidx-pdf: el debug se instala como app aparte
-        // (com.ereaderjf.pdfx) con sus propios datos, sin tocar la app normal.
-        debug {
-            applicationIdSuffix = ".pdfx"
-            versionNameSuffix = "-pdfx"
-        }
         release {
             optimization {
                 enable = true

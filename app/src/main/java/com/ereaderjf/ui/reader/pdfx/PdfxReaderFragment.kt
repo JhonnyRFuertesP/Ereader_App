@@ -56,7 +56,7 @@ import java.io.File
 data class PdfxHighlight(val id: Long, val color: Int, val areas: List<PdfArea>)
 
 /**
- * Visor PDF con `PdfView` de androidx.pdf (rama experimento/androidx-pdf).
+ * Visor PDF con `PdfView` de androidx.pdf (en teléfonos compatibles; si no, Readium).
  * Solo se crea tras `PdfxCompatibility.isDeviceSupported()`, y es la única
  * clase (junto con [PdfxSmoothScroller]) que usa tipos de androidx.pdf.
  *

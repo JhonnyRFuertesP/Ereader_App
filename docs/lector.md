@@ -52,6 +52,6 @@
 
 ## Visor abstracto (`ReaderViewer`)
 - El código común (guardado de posición, barra inferior, índice, marcadores, avance automático) depende solo de `ReaderViewer` (`currentLocator`, `go(locator)`, `go(link)`, `goForward`, `isPdf`, `smoothScroller()`), en `ReaderActivity.bindViewer`.
-- Implementaciones: `ReadiumViewer` (navigators de Readium; `EpubSmoothScroller` con el bucle JS y `PdfSmoothScroller` de Pdfium) y `PdfxReaderFragment.viewer` (androidx.pdf, rama experimental).
+- Implementaciones: `ReadiumViewer` (navigators de Readium; `EpubSmoothScroller` con el bucle JS y `PdfSmoothScroller` de Pdfium) y `PdfxReaderFragment.viewer` (androidx.pdf, en teléfonos compatibles).
 - Lo exclusivo de Readium (toques con `InputListener`, decoraciones, ajustes en vivo con `submitPreferences`, menú de selección) sigue en `bindNavigator`.
 

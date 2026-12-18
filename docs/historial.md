@@ -20,4 +20,5 @@ Versiones etiquetadas: `v0.1.0` (hasta Fase 5) y `v0.2.0` (Fase 7).
 Pendientes sugeridos: copia de seguridad (exportar/importar), CBZ, pulido (icono, nombre, README).
 - [x] Experimento androidx.pdf (rama): prototipo con `PdfView` probado.
 - [x] Experimento androidx.pdf (rama): integración con `ReaderViewer` (posición, índice, marcadores, resaltados guardados, tema, avance), probada en teléfono.
+- [x] androidx.pdf pasa a `main` (Readium de respaldo). La versión solo Readium queda en la rama `version-readium`.
 

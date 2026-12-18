@@ -32,7 +32,7 @@
 - `FLAG_KEEP_SCREEN_ON` solo mientras avanza.
 - Guardado: en pausa `debounce(1 s)`; avanzando `sample(15 s)` y guardado inmediato al pausar. `savePosition` ignora una posición idéntica a la última guardada.
 
-## Experimento androidx.pdf (rama `experimento/androidx-pdf`)
+## Visor androidx.pdf (en `main`; Readium como respaldo)
 APIs verificadas en 1.0.0-beta01 (bytecode):
 - Carga: `SandboxedPdfLoader(context, Dispatchers.IO).openDocument(uri, password)` → `PdfDocument` (servicio en proceso aislado); acepta `file://`. `PdfView.pdfDocument = doc`.
 - Selección: `PdfView.currentSelection` (`TextSelection`: `text`, `bounds: List<PdfRect>` con `pageNum` y rectángulo en puntos PDF), `clearCurrentSelection()`, `addOnSelectionChangedListener`.
