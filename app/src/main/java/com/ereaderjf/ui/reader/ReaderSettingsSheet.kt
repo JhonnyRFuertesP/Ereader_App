@@ -163,10 +163,22 @@ private fun ReaderSettingsContent(
                     labelRes = { it.labelRes() },
                     onSelected = actions.onPdfScrollAxisSelected,
                 )
+                // --- Tema (global, igual que en EPUB) ---
+                SectionDivider()
+                SectionHeader(R.string.reader_theme)
+                ThemeRow(selected = settings.theme, onSelected = actions.onThemeSelected)
                 PdfApplyThemeRow(
                     checked = settings.pdfApplyTheme,
                     onCheckedChange = actions.onPdfApplyThemeChanged,
                 )
+                if (!settings.pdfApplyTheme) {
+                    // El tema sigue cambiando para los controles y el resto de libros.
+                    Text(
+                        text = stringResource(R.string.reader_pdf_theme_not_applied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

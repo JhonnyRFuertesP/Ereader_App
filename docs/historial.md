@@ -15,5 +15,6 @@ Versiones etiquetadas: `v0.1.0` (hasta Fase 5) y `v0.2.0` (Fase 7).
 - [ ] Fase 6: soporte CBZ.
 - [x] Fase 7, parte A: tema en PDF con filtro de color e interruptor por libro; migración v4 → v5.
 - [x] Fase 7, parte B: avance automático (suave en EPUB continuo y PDF vertical; por tiempo en paginado y PDF horizontal).
+- [x] Selector de tema en el panel de ajustes de PDF.
 
 Pendientes sugeridos: copia de seguridad (exportar/importar), CBZ, pulido (icono, nombre, README).

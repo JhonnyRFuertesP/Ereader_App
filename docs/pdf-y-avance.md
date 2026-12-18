@@ -5,6 +5,7 @@
 - No se usa el modo noche del visor (`PDFView.setNightMode` / `Configurator.nightMode`): solo invierte, el `PDFView` es interno del fragment y el `Configurator` solo se aplica al recrear el documento.
 - Matrices puras con tests en `PdfThemeFilter.kt`: **oscuro** = inversión + rotación de tono 180° (`feColorMatrix hueRotate`), rango reasignado a blanco → `#1F1F1F`, negro → `#EDE7DC`; **sepia** = reasignación lineal por canal (blanco → `#F4E8D0`, negro → `#5B4636`); **claro** = sin filtro.
 - Interruptor por libro "Aplicar tema a este PDF" (`ReaderSettings.pdfApplyTheme`, por defecto activado): columna en `book_reader_settings` (v5) y clave general `pdf_apply_theme`. Sigue las reglas de ajustes por libro.
+- El panel de ajustes de PDF incluye la sección **Tema** (mismo `ThemeRow` que EPUB; el tema es global) junto al interruptor. Con el interruptor apagado el selector sigue activo y una línea avisa de que el PDF no se verá afectado.
 
 ## Avance automático
 - Botón ▶/⏸ y velocidad `[−] n [+]` en la barra inferior. Velocidad 1..10 como ajuste **general** (`auto_advance_speed`, fuera de `ReaderSettings`: "Aplicar a todos" no la toca). Lógica pura con tests en `domain/model/AutoAdvance.kt`.
