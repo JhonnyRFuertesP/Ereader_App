@@ -137,6 +137,7 @@
     <string name="reader_pdf_scroll">Desplazamiento</string>
     <string name="reader_pdf_scroll_vertical">Vertical</string>
     <string name="reader_pdf_scroll_horizontal">Horizontal</string>
+    <string name="reader_fixed_layout_info">Este libro tiene diseño fijo: cada página se ve tal como la maquetó la editorial, así que la letra, los márgenes y el modo continuo no se pueden cambiar.</string>
     <string name="reader_comic_direction">Dirección de lectura</string>
     <string name="reader_comic_direction_ltr">Cómic →</string>
     <string name="reader_comic_direction_rtl">← Manga</string>

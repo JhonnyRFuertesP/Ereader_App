@@ -44,6 +44,8 @@ fun ReaderControls(
     format: BookFormat,
     /** PDF con el visor de androidx.pdf: resaltados en PDF y sin selector de eje. */
     usesPdfxViewer: Boolean,
+    /** EPUB de diseño fijo: el panel de ajustes solo muestra el tema. */
+    isFixedLayout: Boolean,
     settings: ReaderSettings,
     usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
@@ -120,6 +122,7 @@ fun ReaderControls(
         ReaderSettingsSheet(
             format = format,
             showPdfScrollAxis = !usesPdfxViewer,
+            isFixedLayout = isFixedLayout,
             settings = settings,
             usesBookSettings = usesBookSettings,
             fontPreviews = fontPreviews,

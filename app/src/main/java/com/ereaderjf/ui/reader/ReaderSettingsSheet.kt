@@ -106,6 +106,8 @@ fun ReaderSettingsSheet(
     format: BookFormat,
     /** El visor de androidx.pdf solo desplaza en vertical: sin selector de eje. */
     showPdfScrollAxis: Boolean,
+    /** EPUB de diseño fijo: Readium ignora texto, página y modo continuo; solo el tema. */
+    isFixedLayout: Boolean,
     settings: ReaderSettings,
     usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
@@ -119,6 +121,7 @@ fun ReaderSettingsSheet(
         ReaderSettingsContent(
             format = format,
             showPdfScrollAxis = showPdfScrollAxis,
+            isFixedLayout = isFixedLayout,
             settings = settings,
             usesBookSettings = usesBookSettings,
             fontPreviews = fontPreviews,
@@ -137,6 +140,7 @@ fun ReaderSettingsSheet(
 private fun ReaderSettingsContent(
     format: BookFormat,
     showPdfScrollAxis: Boolean = true,
+    isFixedLayout: Boolean = false,
     settings: ReaderSettings,
     usesBookSettings: Boolean,
     fontPreviews: Map<ReaderFontFamily, FontFamily>,
@@ -153,14 +157,28 @@ private fun ReaderSettingsContent(
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SettingsScope(
-            usesBookSettings = usesBookSettings,
-            onUseGeneral = { pending = PendingConfirmation.USE_GENERAL },
-            onApplyToAll = { pending = PendingConfirmation.APPLY_TO_ALL },
-        )
+        // Diseño fijo: solo el tema, que es global; no hay nada propio del
+        // libro que aplicar a todos ni que restablecer.
+        if (!isFixedLayout) {
+            SettingsScope(
+                usesBookSettings = usesBookSettings,
+                onUseGeneral = { pending = PendingConfirmation.USE_GENERAL },
+                onApplyToAll = { pending = PendingConfirmation.APPLY_TO_ALL },
+            )
+        }
 
         when (format) {
-            BookFormat.EPUB -> EpubSettings(settings, fontPreviews, actions)
+            BookFormat.EPUB -> if (isFixedLayout) {
+                Text(
+                    text = stringResource(R.string.reader_fixed_layout_info),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SectionHeader(R.string.reader_theme)
+                ThemeRow(selected = settings.theme, onSelected = actions.onThemeSelected)
+            } else {
+                EpubSettings(settings, fontPreviews, actions)
+            }
 
             BookFormat.CBZ -> {
                 SettingLabel(R.string.reader_comic_direction)
@@ -756,6 +774,23 @@ private fun PdfSettingsPreview() {
                 format = BookFormat.PDF,
                 settings = ReaderSettings(pdfScrollAxis = PdfScrollAxis.HORIZONTAL),
                 usesBookSettings = true,
+                fontPreviews = emptyMap(),
+                actions = ReaderSettingsActions.None,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FixedLayoutSettingsPreview() {
+    ReaderControlsTheme(readerTheme = ReaderTheme.SEPIA) {
+        Surface {
+            ReaderSettingsContent(
+                format = BookFormat.EPUB,
+                isFixedLayout = true,
+                settings = ReaderSettings(theme = ReaderTheme.SEPIA),
+                usesBookSettings = false,
                 fontPreviews = emptyMap(),
                 actions = ReaderSettingsActions.None,
             )

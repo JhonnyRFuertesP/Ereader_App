@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.os.Build
@@ -59,6 +60,8 @@ import org.readium.r2.navigator.pdf.PdfNavigatorFragment
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.epub.EpubLayout
+import org.readium.r2.shared.publication.presentation.presentation
 
 /**
  * Pantalla de lectura.
@@ -164,6 +167,13 @@ class ReaderActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_reader)
 
+        // Diseño fijo: Readium ajusta la página al ANCHO (modo "overview" del
+        // WebView), así que en horizontal una página vertical sale cortada y
+        // no se puede desplazar. Se lee siempre en vertical.
+        val isFixedLayout = opened.format == BookFormat.EPUB &&
+            opened.publication.metadata.presentation.layout == EpubLayout.FIXED
+        if (isFixedLayout) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+
         // Experimento: PDF con androidx.pdf si el teléfono es compatible (y hay
         // una posición inicial que darle); si no, el visor de Readium de
         // siempre. EPUB no cambia.
@@ -231,7 +241,11 @@ class ReaderActivity : FragmentActivity() {
         bindNavigator()
         bindPdfx()
         bindComic()
-        bindControls(opened.format, usesPdfxViewer = usePdfx)
+        bindControls(
+            format = opened.format,
+            usesPdfxViewer = usePdfx,
+            isFixedLayout = isFixedLayout,
+        )
     }
 
     /**
@@ -241,7 +255,7 @@ class ReaderActivity : FragmentActivity() {
      * ([ReaderControlsTheme]): claro, sepia cálido u oscuro, para que barras y
      * paneles casen con la página.
      */
-    private fun bindControls(format: BookFormat, usesPdfxViewer: Boolean) {
+    private fun bindControls(format: BookFormat, usesPdfxViewer: Boolean, isFixedLayout: Boolean) {
         // Fuentes de muestra del panel: se preparan una vez aquí porque
         // necesitan `assets`, y los composables no deben tocar el Context.
         val fontPreviews = previewFontFamilies(assets)
@@ -289,6 +303,7 @@ class ReaderActivity : FragmentActivity() {
                     title = title,
                     format = format,
                     usesPdfxViewer = usesPdfxViewer,
+                    isFixedLayout = isFixedLayout,
                     settings = settings,
                     usesBookSettings = usesBookSettings,
                     fontPreviews = fontPreviews,

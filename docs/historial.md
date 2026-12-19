@@ -18,8 +18,9 @@ Versiones etiquetadas: `v0.1.0` (hasta Fase 5) y `v0.2.0` (Fase 7).
 - [x] Selector de tema en el panel de ajustes de PDF.
 
 - [x] TXT → EPUB al importar (codificación, párrafos y capítulos detectados).
+- [x] EPUB de diseño fijo: panel de ajustes solo con el tema.
 
-Pendientes sugeridos: copia de seguridad (exportar/importar), pulido (nombre, README), probar un EPUB de diseño fijo.
+Pendientes sugeridos: copia de seguridad (exportar/importar), pulido (nombre, README).
 - [x] Experimento androidx.pdf (rama): prototipo con `PdfView` probado.
 - [x] Experimento androidx.pdf (rama): integración con `ReaderViewer` (posición, índice, marcadores, resaltados guardados, tema, avance), probada en teléfono.
 - [x] androidx.pdf pasa a `main` (Readium de respaldo). La versión solo Readium queda en la rama `version-readium`.

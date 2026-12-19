@@ -67,3 +67,9 @@
 - **Dirección de lectura** (`ComicReadingDirection`, ajuste por libro y general, como los demás): manga = `reverseLayout` del pager + bordes invertidos. Se pasa también en los argumentos del Fragment para no pintar la primera página al revés.
 - Ajustes: dirección y tema (fondo detrás de las páginas = fondo del tema). Sin resaltados. Avance automático por tiempo (`smoothScroller() = null`).
 
+## EPUB de diseño fijo (fixed layout)
+- Se detecta con `publication.metadata.presentation.layout == EpubLayout.FIXED` (`presentation` es una extensión de `org.readium.r2.shared.publication.presentation`).
+- Comprobado en el bytecode de Readium 3.1.2: en diseño fijo `overflow.scroll` es siempre `false` (`EpubNavigatorViewModel` solo usa `settings.scroll` con `EpubLayout.REFLOWABLE`), así que el avance automático va por páginas y los bordes pasan página sin cambios. La dirección sale de los metadatos del libro (`resolveReadingProgression`). Letra, interlineado, márgenes y alineación (ReadiumCSS) no se aplican; el tema solo da el color de fondo alrededor de las páginas.
+- El panel de ajustes muestra solo una nota y el tema (`isFixedLayout`), sin "Ajustes de este libro".
+- **Solo en vertical** (`SCREEN_ORIENTATION_USER_PORTRAIT`): `R2FXLPageFragment` usa `setLoadWithOverviewMode`/`setUseWideViewPort`, que ajusta la página al ancho; en horizontal una página vertical sale cortada y no se puede desplazar (comprobado en emulador). Reescalar el WebView interno sería frágil ante actualizaciones de Readium.
+
