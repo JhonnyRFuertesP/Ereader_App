@@ -17,6 +17,9 @@
 
     <string name="format_pdf">PDF</string>
     <string name="format_cbz">CBZ</string>
+    <!-- Capítulos de un TXT convertido a EPUB que no tienen título propio. -->
+    <string name="txt_start_title">Inicio</string>
+    <string name="txt_part_title">Parte %1$d</string>
 
     <string name="opening_book">Abriendo…</string>
     <string name="reading_progress">%1$d %%</string>
@@ -142,7 +145,7 @@
     <string name="delete_error">No se pudo eliminar el libro.</string>
 
     <string name="import_error_duplicate">Ese libro ya está en la biblioteca.</string>
-    <string name="import_error_unsupported_format">Formato no soportado. Solo se aceptan EPUB, PDF y CBZ.</string>
+    <string name="import_error_unsupported_format">Formato no soportado. Solo se aceptan EPUB, PDF, CBZ y TXT.</string>
     <string name="import_error_copy">No se pudo copiar el archivo seleccionado.</string>
     <string name="import_error_open">No se pudo abrir el libro. Puede estar dañado o protegido.</string>
     <string name="import_error_cover">No se pudo guardar la portada del libro.</string>

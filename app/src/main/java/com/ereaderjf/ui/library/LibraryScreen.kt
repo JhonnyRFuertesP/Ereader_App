@@ -109,6 +109,8 @@ fun LibraryScreen(
                     "application/x-cbz",
                     "application/zip",
                     "application/octet-stream",
+                    // TXT: se convierte a EPUB al importar.
+                    "text/plain",
                 ),
             )
         },

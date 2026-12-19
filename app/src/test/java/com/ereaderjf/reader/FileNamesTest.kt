@@ -56,6 +56,7 @@ class FileNamesTest {
         assertEquals("pdf", FileNames.extensionFrom("sin_extension", "application/pdf"))
         assertEquals("cbz", FileNames.extensionFrom(null, "application/vnd.comicbook+zip"))
         assertEquals("cbz", FileNames.extensionFrom(null, "application/x-cbz"))
+        assertEquals("txt", FileNames.extensionFrom(null, "text/plain"))
     }
 
     @Test
@@ -67,5 +68,12 @@ class FileNamesTest {
     @Test
     fun extensionFrom_returnsBinWhenNothingIsKnown() {
         assertEquals("bin", FileNames.extensionFrom(null, null))
+    }
+
+    @Test
+    fun isPlainText_byExtensionOrMime() {
+        assertEquals(true, FileNames.isPlainText("txt", null))
+        assertEquals(true, FileNames.isPlainText("bin", "text/plain; charset=utf-8"))
+        assertEquals(false, FileNames.isPlainText("epub", "application/epub+zip"))
     }
 }

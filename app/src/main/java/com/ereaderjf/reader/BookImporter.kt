@@ -10,6 +10,11 @@ import com.ereaderjf.data.local.BookDao
 import com.ereaderjf.data.local.BookEntity
 import com.ereaderjf.domain.model.Book
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.reader.txt.EpubBookInfo
+import com.ereaderjf.reader.txt.buildEpubEntries
+import com.ereaderjf.reader.txt.decodeText
+import com.ereaderjf.reader.txt.splitTextBook
+import com.ereaderjf.reader.txt.writeEpub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,10 +28,14 @@ import org.readium.r2.shared.util.mediatype.MediaType
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 /**
- * Importa un EPUB, PDF o CBZ desde una [Uri] del selector del sistema.
+ * Importa un EPUB, PDF, CBZ o TXT (convertido a EPUB) desde una [Uri] del selector del sistema.
  *
  * El archivo se copia al almacenamiento interno porque la Uri concedida por
  * `OpenDocument` puede dejar de ser accesible cuando termina el proceso.
@@ -60,17 +69,30 @@ class BookImporter(
             val extension = FileNames.extensionFrom(displayName, mimeType)
 
             val uuid = UUID.randomUUID().toString()
-            val file = File(booksDir, "$uuid.$extension")
-            bookFile = file
+            val copied = File(booksDir, "$uuid.$extension")
+            bookFile = copied
 
-            copyToFile(uri, file)
-            val fileHash = sha256(file)
+            copyToFile(uri, copied)
+            // Con un TXT, el hash es el del texto original: reimportar el mismo
+            // TXT se detecta como duplicado aunque el EPUB generado cambie.
+            val fileHash = sha256(copied)
 
             if (bookDao.findByHash(fileHash) != null) {
                 throw ImportException(
                     ImportErrorReason.DUPLICATE,
                     "Ya existe un libro con el mismo contenido.",
                 )
+            }
+
+            // TXT: se convierte a un EPUB sencillo y se sigue como cualquier EPUB.
+            val file = if (FileNames.isPlainText(extension, mimeType)) {
+                val epub = File(booksDir, "$uuid.epub")
+                convertTextToEpub(source = copied, target = epub, displayName = displayName)
+                deleteQuietly(copied)
+                bookFile = epub
+                epub
+            } else {
+                copied
             }
 
             val openedAsset = readium.assetRetriever.retrieve(file).getOrElse { error ->
@@ -91,7 +113,7 @@ class BookImporter(
                 openedAsset.format.conformsTo(Specification.InformalComic) -> BookFormat.CBZ
                 else -> throw ImportException(
                     ImportErrorReason.UNSUPPORTED_FORMAT,
-                    "El archivo no es un EPUB, un PDF ni un CBZ.",
+                    "El archivo no es un EPUB, un PDF, un CBZ ni un TXT.",
                 )
             }
 
@@ -195,6 +217,43 @@ class BookImporter(
                     asset?.close()
                 }
             }
+        }
+    }
+
+    /**
+     * TXT → EPUB: codificación (`decodeText`), capítulos
+     * (`splitTextBook`) y ZIP (`writeEpub`). El título es el nombre del archivo.
+     */
+    private fun convertTextToEpub(source: File, target: File, displayName: String?) {
+        val text = decodeText(source.readBytes())
+        val chapters = splitTextBook(text)
+        if (chapters.isEmpty()) {
+            throw ImportException(ImportErrorReason.OPEN_FAILED, "El archivo de texto está vacío.")
+        }
+        val anyTitle = chapters.any { it.title != null }
+        val info = EpubBookInfo(
+            title = FileNames.titleFromFileName(displayName)
+                .ifEmpty { appContext.getString(R.string.untitled_book) },
+            language = Locale.getDefault().language.ifEmpty { "und" },
+            identifier = "urn:uuid:${UUID.randomUUID()}",
+            modified = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT)
+                .apply { timeZone = TimeZone.getTimeZone("UTC") }
+                .format(Date()),
+            // Con capítulos detectados, lo anterior al primero es el "Inicio";
+            // sin ellos, el texto se partió en trozos: "Parte N".
+            fallbackTitle = { index ->
+                if (anyTitle) {
+                    appContext.getString(R.string.txt_start_title)
+                } else {
+                    appContext.getString(R.string.txt_part_title, index + 1)
+                }
+            },
+        )
+        try {
+            FileOutputStream(target).use { output -> writeEpub(buildEpubEntries(info, chapters), output) }
+        } catch (e: Exception) {
+            deleteQuietly(target)
+            throw e
         }
     }
 

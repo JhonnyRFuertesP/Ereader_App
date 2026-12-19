@@ -40,7 +40,12 @@ object FileNames {
             "application/epub+zip" -> "epub"
             "application/pdf" -> "pdf"
             "application/vnd.comicbook+zip", "application/x-cbz" -> "cbz"
+            "text/plain" -> "txt"
             else -> "bin"
         }
     }
+
+    /** ¿Es un TXT? Por extensión o, si no la tiene, por MIME. */
+    fun isPlainText(extension: String, mimeType: String?): Boolean =
+        extension == "txt" || mimeType?.lowercase()?.startsWith("text/plain") == true
 }

@@ -17,7 +17,9 @@ Versiones etiquetadas: `v0.1.0` (hasta Fase 5) y `v0.2.0` (Fase 7).
 - [x] Fase 7, parte B: avance automático (suave en EPUB continuo y PDF vertical; por tiempo en paginado y PDF horizontal).
 - [x] Selector de tema en el panel de ajustes de PDF.
 
-Pendientes sugeridos: copia de seguridad (exportar/importar), pulido (nombre, README), probar un EPUB de diseño fijo, TXT → EPUB al importar.
+- [x] TXT → EPUB al importar (codificación, párrafos y capítulos detectados).
+
+Pendientes sugeridos: copia de seguridad (exportar/importar), pulido (nombre, README), probar un EPUB de diseño fijo.
 - [x] Experimento androidx.pdf (rama): prototipo con `PdfView` probado.
 - [x] Experimento androidx.pdf (rama): integración con `ReaderViewer` (posición, índice, marcadores, resaltados guardados, tema, avance), probada en teléfono.
 - [x] androidx.pdf pasa a `main` (Readium de respaldo). La versión solo Readium queda en la rama `version-readium`.
