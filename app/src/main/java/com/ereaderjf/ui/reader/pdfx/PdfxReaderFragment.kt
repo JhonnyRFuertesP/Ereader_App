@@ -100,7 +100,7 @@ class PdfxReaderFragment : Fragment() {
     /** Adaptador para el código común del lector (guardado, barra, índice, marcadores, avance). */
     val viewer: ReaderViewer = object : ReaderViewer {
         override val currentLocator: StateFlow<Locator> get() = _currentLocator.asStateFlow()
-        override val isPdf: Boolean = true
+        override val hasFixedPages: Boolean = true
 
         override fun go(locator: Locator, animated: Boolean): Boolean {
             val view = pdfView

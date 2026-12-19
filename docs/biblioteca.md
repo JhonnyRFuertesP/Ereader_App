@@ -3,6 +3,7 @@
 ## Importación
 - Selector del sistema (`ActivityResultContracts.OpenDocument`). Sin permisos de almacenamiento (`READ_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`).
 - Se copia el archivo a `filesDir/books/` y se guarda en Room esa ruta, no la `Uri` original (las `Uri` pueden dejar de ser accesibles).
+- CBZ: el selector acepta también `zip` y `octet-stream` (el MIME del CBZ varía según la app de archivos). Se reconoce con `format.conformsTo(Specification.InformalComic)` (un ZIP de imágenes aunque no se llame `.cbz`); una imagen suelta, que Readium también abre, se rechaza. Portada = primera imagen (`ImageParser`).
 - Formato detectado por `AssetRetriever` de Readium; no escribir un detector propio de magic bytes salvo que Readium falle en un caso concreto.
 - Duplicados detectados por SHA-256 del archivo (`fileHash`, índice único).
 - Portadas: se extraen una vez al importar (`publication.cover()`), se guardan como JPEG en `filesDir/covers/` y se cargan con Coil. Nunca imágenes en Room.

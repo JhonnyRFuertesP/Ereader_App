@@ -25,6 +25,20 @@ fun isCenterTap(x: Double, width: Double): Boolean {
     return x in edgeSize..(width - edgeSize)
 }
 
+/** Qué hace un toque en un cómic. */
+enum class ComicTapAction { PREVIOUS, TOGGLE_CONTROLS, NEXT }
+
+/**
+ * Tercio central → mostrar/ocultar controles (mismos límites que en EPUB,
+ * [isCenterTap]). Bordes → pasar página: de izquierda a derecha el borde
+ * derecho avanza; leyendo de derecha a izquierda (manga), el izquierdo.
+ */
+fun comicTapAction(x: Double, width: Double, rightToLeft: Boolean): ComicTapAction {
+    if (isCenterTap(x, width)) return ComicTapAction.TOGGLE_CONTROLS
+    val onRightEdge = x > width / 2
+    return if (onRightEdge != rightToLeft) ComicTapAction.NEXT else ComicTapAction.PREVIOUS
+}
+
 /**
  * ¿Este toque muestra u oculta los controles?
  *

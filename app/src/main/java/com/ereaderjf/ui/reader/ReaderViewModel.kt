@@ -9,6 +9,7 @@ import com.ereaderjf.data.repository.BookReaderSettingsRepository
 import com.ereaderjf.data.repository.BookRepository
 import com.ereaderjf.data.repository.BookmarkRepository
 import com.ereaderjf.data.repository.HighlightRepository
+import com.ereaderjf.domain.model.ComicReadingDirection
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -21,7 +22,7 @@ import com.ereaderjf.domain.model.effectiveReaderSettings
 import com.ereaderjf.domain.model.generalAfterApplyToAll
 import com.ereaderjf.domain.model.AutoAdvanceEvent
 import com.ereaderjf.domain.model.AutoAdvanceSpeed
-import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.hasFixedPages
 import com.ereaderjf.domain.model.Bookmark
 import com.ereaderjf.domain.model.Highlight
 import com.ereaderjf.domain.model.HighlightColor
@@ -224,8 +225,8 @@ class ReaderViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Un locator por página. Solo se calcula en PDF (ver [loadPdfPositions]). */
-    private val pdfPositions = MutableStateFlow<List<Locator>>(emptyList())
+    /** Un locator por página. Solo en PDF y CBZ (ver [loadPagePositions]). */
+    private val pagePositions = MutableStateFlow<List<Locator>>(emptyList())
 
     /**
      * Se recalcula cada vez que cambia la página o llegan las posiciones del
@@ -233,7 +234,7 @@ class ReaderViewModel(
      * principal mientras el usuario pasa páginas.
      */
     val navigation: StateFlow<ReaderNavigationUiState> =
-        combine(currentLocator, pdfPositions, parsedBookmarks) { locator, positions, bookmarks ->
+        combine(currentLocator, pagePositions, parsedBookmarks) { locator, positions, bookmarks ->
             navigationState(locator, positions.size, bookmarks)
         }
             .flowOn(Dispatchers.Default)
@@ -247,21 +248,21 @@ class ReaderViewModel(
         viewModelScope.launch {
             _bookTitle.value = bookRepository.findById(bookId)?.title
         }
-        loadPdfPositions()
+        loadPagePositions()
     }
 
     /**
-     * `positions()` solo en PDF: allí es una lista de páginas que Pdfium ya
-     * conoce. En EPUB recorre el libro entero para calcular posiciones y puede
-     * tardar mucho en libros grandes, y no lo necesitamos (el porcentaje ya
-     * viene en `totalProgression`).
+     * `positions()` solo con páginas fijas: en PDF es una lista de páginas que
+     * Pdfium ya conoce y en CBZ, una por imagen. En EPUB recorre el libro
+     * entero para calcular posiciones y puede tardar mucho en libros grandes, y
+     * no lo necesitamos (el porcentaje ya viene en `totalProgression`).
      */
-    private fun loadPdfPositions() {
+    private fun loadPagePositions() {
         val publication = opened?.publication ?: return
-        if (opened.format != BookFormat.PDF) return
+        if (!opened.format.hasFixedPages) return
 
         viewModelScope.launch {
-            pdfPositions.value = withContext(Dispatchers.IO) { publication.positions() }
+            pagePositions.value = withContext(Dispatchers.IO) { publication.positions() }
         }
     }
 
@@ -279,15 +280,15 @@ class ReaderViewModel(
         return opened?.publication?.locatorFromLink(link)
     }
 
-    /** Destino de una página (1-based) en la lista de páginas del PDF. */
-    fun locatorForPage(page: Int): Locator? = pdfPositions.value.getOrNull(page - 1)
+    /** Destino de una página (1-based) en la lista de páginas (PDF y CBZ). */
+    fun locatorForPage(page: Int): Locator? = pagePositions.value.getOrNull(page - 1)
 
     private fun navigationState(
         locator: Locator?,
         pageCount: Int,
         bookmarks: List<ParsedBookmark>,
     ): ReaderNavigationUiState {
-        val isPdf = opened?.format == BookFormat.PDF
+        val isPdf = opened?.format?.hasFixedPages == true
         val currentLocation = locator?.toReaderLocation()
 
         // Ordenados por posición en el libro (lógica pura con tests) y marcando
@@ -384,7 +385,7 @@ class ReaderViewModel(
      */
     fun addPdfHighlight(text: String, areas: List<PdfArea>) {
         val firstArea = areas.minWithOrNull(compareBy<PdfArea> { it.pageIndex }.thenBy { it.top }) ?: return
-        val base = pdfPositions.value.getOrNull(firstArea.pageIndex) ?: return
+        val base = pagePositions.value.getOrNull(firstArea.pageIndex) ?: return
         val locator = base.copy(
             text = Locator.Text(highlight = text),
             locations = base.locations.copy(
@@ -491,6 +492,9 @@ class ReaderViewModel(
     fun setPdfScrollAxis(axis: PdfScrollAxis) = updateBookSettings { it.copy(pdfScrollAxis = axis) }
 
     fun setPdfApplyTheme(apply: Boolean) = updateBookSettings { it.copy(pdfApplyTheme = apply) }
+
+    fun setComicReadingDirection(direction: ComicReadingDirection) =
+        updateBookSettings { it.copy(comicReadingDirection = direction) }
 
     /** "Valores originales": Texto y Página por defecto, solo en este libro. */
     fun restoreOriginalValues() = updateBookSettings { it.resetEpub() }

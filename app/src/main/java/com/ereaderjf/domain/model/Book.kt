@@ -9,7 +9,17 @@ package com.ereaderjf.domain.model
 enum class BookFormat {
     EPUB,
     PDF,
+
+    /** Cómic o manga: un ZIP de imágenes (una por página). */
+    CBZ,
 }
+
+/**
+ * Formatos con páginas fijas (PDF y CBZ): la posición es una página
+ * (`locations.position`), hay lista de páginas y "Página X de Y".
+ */
+val BookFormat.hasFixedPages: Boolean
+    get() = this == BookFormat.PDF || this == BookFormat.CBZ
 
 /**
  * Modelo de libro que usa la UI. No depende de Android ni de Room.

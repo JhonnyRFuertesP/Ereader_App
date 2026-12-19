@@ -54,6 +54,8 @@ class FileNamesTest {
     fun extensionFrom_fallsBackToMimeType() {
         assertEquals("epub", FileNames.extensionFrom(null, "application/epub+zip"))
         assertEquals("pdf", FileNames.extensionFrom("sin_extension", "application/pdf"))
+        assertEquals("cbz", FileNames.extensionFrom(null, "application/vnd.comicbook+zip"))
+        assertEquals("cbz", FileNames.extensionFrom(null, "application/x-cbz"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.ereaderjf.ui.reader
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,5 +72,25 @@ class ReaderTapListenerTest {
         assertTrue(shouldToggleControls(100.0, 300.0, isContinuousScroll = false))
         assertFalse(shouldToggleControls(10.0, 300.0, isContinuousScroll = false))
         assertFalse(shouldToggleControls(290.0, 300.0, isContinuousScroll = false))
+    }
+
+    // --- Cómic ------------------------------------------------------------------
+
+    @Test
+    fun `comic center toggles the controls in both directions`() {
+        assertEquals(ComicTapAction.TOGGLE_CONTROLS, comicTapAction(150.0, 300.0, rightToLeft = false))
+        assertEquals(ComicTapAction.TOGGLE_CONTROLS, comicTapAction(100.0, 300.0, rightToLeft = true))
+    }
+
+    @Test
+    fun `comic left to right advances on the right edge`() {
+        assertEquals(ComicTapAction.NEXT, comicTapAction(290.0, 300.0, rightToLeft = false))
+        assertEquals(ComicTapAction.PREVIOUS, comicTapAction(10.0, 300.0, rightToLeft = false))
+    }
+
+    @Test
+    fun `manga advances on the left edge`() {
+        assertEquals(ComicTapAction.NEXT, comicTapAction(10.0, 300.0, rightToLeft = true))
+        assertEquals(ComicTapAction.PREVIOUS, comicTapAction(290.0, 300.0, rightToLeft = true))
     }
 }

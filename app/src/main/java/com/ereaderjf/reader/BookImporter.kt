@@ -18,6 +18,7 @@ import org.readium.r2.shared.publication.services.cover
 import org.readium.r2.shared.util.asset.Asset
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
+import org.readium.r2.shared.util.format.Specification
 import org.readium.r2.shared.util.mediatype.MediaType
 import java.io.File
 import java.io.FileOutputStream
@@ -25,7 +26,7 @@ import java.security.MessageDigest
 import java.util.UUID
 
 /**
- * Importa un EPUB o PDF desde una [Uri] del selector del sistema.
+ * Importa un EPUB, PDF o CBZ desde una [Uri] del selector del sistema.
  *
  * El archivo se copia al almacenamiento interno porque la Uri concedida por
  * `OpenDocument` puede dejar de ser accesible cuando termina el proceso.
@@ -85,9 +86,12 @@ class BookImporter(
             val format = when {
                 openedAsset.format.mediaType.matches(MediaType.EPUB) -> BookFormat.EPUB
                 openedAsset.format.mediaType.matches(MediaType.PDF) -> BookFormat.PDF
+                // ZIP de imágenes (aunque no se llame .cbz). Una imagen suelta
+                // también la abre Readium, pero no es un libro: se rechaza.
+                openedAsset.format.conformsTo(Specification.InformalComic) -> BookFormat.CBZ
                 else -> throw ImportException(
                     ImportErrorReason.UNSUPPORTED_FORMAT,
-                    "El archivo no es un EPUB ni un PDF.",
+                    "El archivo no es un EPUB, un PDF ni un CBZ.",
                 )
             }
 

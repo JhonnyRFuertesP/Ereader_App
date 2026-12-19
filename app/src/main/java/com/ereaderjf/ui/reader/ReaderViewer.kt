@@ -8,8 +8,9 @@ import org.readium.r2.shared.publication.Locator
  * Lo mínimo que el código común del lector necesita de un visor: guardado de
  * posición, barra inferior, índice, marcadores y avance automático.
  *
- * Hay dos implementaciones: [ReadiumViewer] (navigators EPUB y PDF de
- * Readium) y la del visor PDF de androidx.pdf (`ui/reader/pdfx/`). La posición
+ * Implementaciones: [ReadiumViewer] (navigators EPUB y PDF de Readium), la
+ * del visor PDF de androidx.pdf (`ui/reader/pdfx/`) y la del visor de
+ * cómics (`ui/reader/comic/`). La posición
  * es siempre un `Locator` de Readium, así los dos visores leen y guardan lo
  * mismo y se puede pasar de uno a otro sin perder el sitio.
  */
@@ -18,8 +19,11 @@ interface ReaderViewer {
     /** Posición actual; cambia al pasar de página o desplazarse. */
     val currentLocator: StateFlow<Locator>
 
-    /** PDF: posiciones por página (para comparar páginas en marcadores y avance). */
-    val isPdf: Boolean
+    /**
+     * Páginas fijas (PDF, CBZ): la posición es una página, así se comparan
+     * páginas en marcadores y en el avance automático.
+     */
+    val hasFixedPages: Boolean
 
     fun go(locator: Locator, animated: Boolean = false): Boolean
 

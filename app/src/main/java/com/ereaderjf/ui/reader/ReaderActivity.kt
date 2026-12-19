@@ -26,8 +26,10 @@ import com.ereaderjf.EreaderApplication
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.AutoAdvanceEvent
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.ComicReadingDirection
 import com.ereaderjf.domain.model.HighlightColor
 import com.ereaderjf.domain.model.ReaderTheme
+import com.ereaderjf.ui.reader.comic.ComicReaderFragment
 import com.ereaderjf.ui.reader.pdfx.PdfxCompatibility
 import com.ereaderjf.ui.reader.pdfx.PdfxHighlight
 import com.ereaderjf.ui.reader.pdfx.PdfxReaderFragment
@@ -173,10 +175,36 @@ class ReaderActivity : FragmentActivity() {
         }
         val usePdfx = pdfxInitialLocator != null
 
+        // CBZ: visor propio. Necesita una página inicial (la guardada o la primera).
+        val comicInitialLocator = if (opened.format == BookFormat.CBZ) {
+            opened.initialLocator
+                ?: opened.publication.readingOrder.firstOrNull()?.let(opened.publication::locatorFromLink)
+                ?: run {
+                    Toast.makeText(this, R.string.comic_open_error, Toast.LENGTH_LONG).show()
+                    closingWithoutPublication = true
+                    finish()
+                    return
+                }
+        } else {
+            null
+        }
+
         if (savedInstanceState == null) {
             if (opened.format == BookFormat.PDF) showPdfxDeviceInfo(usePdfx)
             supportFragmentManager.commitNow {
-                if (pdfxInitialLocator != null) {
+                if (comicInitialLocator != null) {
+                    add(
+                        R.id.reader_fragment_container,
+                        ComicReaderFragment::class.java,
+                        ComicReaderFragment.arguments(
+                            bookId = bookId,
+                            initialLocatorJson = comicInitialLocator.toJSON().toString(),
+                            rightToLeft = appliedSettings?.comicReadingDirection ==
+                                ComicReadingDirection.RIGHT_TO_LEFT,
+                        ),
+                        COMIC_TAG,
+                    )
+                } else if (pdfxInitialLocator != null) {
                     add(
                         R.id.reader_fragment_container,
                         PdfxReaderFragment::class.java,
@@ -202,6 +230,7 @@ class ReaderActivity : FragmentActivity() {
 
         bindNavigator()
         bindPdfx()
+        bindComic()
         bindControls(opened.format, usesPdfxViewer = usePdfx)
     }
 
@@ -229,6 +258,7 @@ class ReaderActivity : FragmentActivity() {
             onThemeSelected = viewModel::setTheme,
             onPdfScrollAxisSelected = viewModel::setPdfScrollAxis,
             onPdfApplyThemeChanged = viewModel::setPdfApplyTheme,
+            onComicReadingDirectionSelected = viewModel::setComicReadingDirection,
             onRestoreOriginal = viewModel::restoreOriginalValues,
             onApplyToAll = viewModel::applyToAllBooks,
             onUseGeneral = viewModel::useGeneralSettings,
@@ -315,6 +345,8 @@ class ReaderActivity : FragmentActivity() {
     private fun navigatorClass(format: BookFormat): Class<out Fragment> = when (format) {
         BookFormat.EPUB -> EpubNavigatorFragment::class.java
         BookFormat.PDF -> PdfNavigatorFragment::class.java
+        // No pasa por aquí (tiene su propio Fragment), pero el `when` es exhaustivo.
+        BookFormat.CBZ -> ComicReaderFragment::class.java
     }
 
     /**
@@ -439,6 +471,46 @@ class ReaderActivity : FragmentActivity() {
                         val view = fragment.view ?: return@collect
                         applyPdfThemeFilter(view, theme?.let(::pdfThemeMatrix))
                     }
+            }
+        }
+
+        bindViewer(fragment.viewer)
+    }
+
+    /**
+     * Visor de cómics (CBZ), si es el que se usa: toques (según la dirección
+     * de lectura), deslizamiento, colores del tema y el código común a través
+     * de su [ReaderViewer].
+     */
+    private fun bindComic() {
+        val fragment = supportFragmentManager.findFragmentByTag(COMIC_TAG) as? ComicReaderFragment ?: return
+
+        // Avanzando, un toque solo pausa y muestra la barra (no pasa página).
+        fragment.onTap = { action ->
+            if (!viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.TAP)) {
+                when (action) {
+                    ComicTapAction.TOGGLE_CONTROLS -> viewModel.toggleControls()
+                    ComicTapAction.NEXT -> fragment.goBy(1)
+                    ComicTapAction.PREVIOUS -> fragment.goBy(-1)
+                }
+            }
+        }
+        fragment.onUserSwipe = { viewModel.onAutoAdvanceEvent(AutoAdvanceEvent.DRAG) }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.settings
+                    .map { it.theme.palette() }
+                    .distinctUntilChanged()
+                    .collect { palette -> fragment.setColors(palette.background, palette.content) }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.settings
+                    .map { it.comicReadingDirection == ComicReadingDirection.RIGHT_TO_LEFT }
+                    .distinctUntilChanged()
+                    .collect(fragment::setRightToLeft)
             }
         }
 
@@ -690,6 +762,7 @@ class ReaderActivity : FragmentActivity() {
         private const val EXTRA_BOOK_ID = "com.ereaderjf.extra.BOOK_ID"
         private const val NAVIGATOR_TAG = "reader_navigator"
         private const val PDFX_TAG = "reader_pdfx"
+        private const val COMIC_TAG = "reader_comic"
         private const val HIGHLIGHT_DECORATION_GROUP = "highlights"
 
         fun intent(context: Context, bookId: Long): Intent =

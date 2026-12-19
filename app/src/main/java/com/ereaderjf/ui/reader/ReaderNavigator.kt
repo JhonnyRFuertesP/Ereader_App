@@ -51,6 +51,10 @@ fun createNavigatorFactory(
                 initialLocator = opened.initialLocator,
                 initialPreferences = settings.toPdfiumPreferences(),
             )
+
+        // Visor propio (`ComicReaderFragment`), con constructor sin argumentos:
+        // basta la factory por defecto.
+        BookFormat.CBZ -> FragmentFactory()
     }
 
 /**

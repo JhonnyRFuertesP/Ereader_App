@@ -12,12 +12,12 @@ Versiones etiquetadas: `v0.1.0` (hasta Fase 5) y `v0.2.0` (Fase 7).
 - [x] Fase 4C: ajustes por libro (migración v2 → v3), tema global, "Aplicar a todos" / "Usar ajustes generales" / "Valores originales".
 - [x] Fase 5, parte 1: marcadores y migración v3 → v4.
 - [x] Fase 5, parte 2: resaltados (solo EPUB), menú de selección propio, colores por tema, notas.
-- [ ] Fase 6: soporte CBZ.
+- [x] Fase 6: soporte CBZ con visor propio en Compose (zoom, manga de derecha a izquierda por libro); migración v5 → v6.
 - [x] Fase 7, parte A: tema en PDF con filtro de color e interruptor por libro; migración v4 → v5.
 - [x] Fase 7, parte B: avance automático (suave en EPUB continuo y PDF vertical; por tiempo en paginado y PDF horizontal).
 - [x] Selector de tema en el panel de ajustes de PDF.
 
-Pendientes sugeridos: copia de seguridad (exportar/importar), CBZ, pulido (icono, nombre, README).
+Pendientes sugeridos: copia de seguridad (exportar/importar), pulido (nombre, README), probar un EPUB de diseño fijo, TXT → EPUB al importar.
 - [x] Experimento androidx.pdf (rama): prototipo con `PdfView` probado.
 - [x] Experimento androidx.pdf (rama): integración con `ReaderViewer` (posición, índice, marcadores, resaltados guardados, tema, avance), probada en teléfono.
 - [x] androidx.pdf pasa a `main` (Readium de respaldo). La versión solo Readium queda en la rama `version-readium`.

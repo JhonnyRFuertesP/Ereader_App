@@ -43,6 +43,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ereaderjf.R
 import com.ereaderjf.domain.model.BookFormat
+import com.ereaderjf.domain.model.hasFixedPages
 import com.ereaderjf.domain.model.Bookmark
 import com.ereaderjf.domain.model.Highlight
 import com.ereaderjf.domain.model.ReaderTheme
@@ -200,7 +201,7 @@ private fun ReaderTocContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
-                if (format == BookFormat.PDF && navigation.pageCount > 0) {
+                if (format.hasFixedPages && navigation.pageCount > 0) {
                     HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
                     Text(
                         text = stringResource(R.string.reader_toc_pages),

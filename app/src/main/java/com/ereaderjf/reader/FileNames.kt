@@ -39,6 +39,7 @@ object FileNames {
         return when (mimeType?.lowercase()) {
             "application/epub+zip" -> "epub"
             "application/pdf" -> "pdf"
+            "application/vnd.comicbook+zip", "application/x-cbz" -> "cbz"
             else -> "bin"
         }
     }

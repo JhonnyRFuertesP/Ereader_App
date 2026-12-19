@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
  * empezar o pausar (eso es `autoAdvanceTransition`, puro): solo avanza
  * mientras su corrutina vive y avisa con [onReachedEnd] al llegar al final.
  *
- * Solo depende de [ReaderViewer]: sirve igual para Readium y para androidx.pdf.
+ * Solo depende de [ReaderViewer]: sirve igual para Readium, androidx.pdf y el visor de cómics.
  * Vive en la Activity y se cancela con su `lifecycleScope`.
  */
 class AutoAdvanceController(
@@ -86,7 +86,7 @@ class AutoAdvanceController(
             }
             delay(PAGE_TURN_SETTLE_MS)
             val after = viewer.currentLocator.value.toReaderLocation()
-            if (isSamePage(before, after, viewer.isPdf)) {
+            if (isSamePage(before, after, viewer.hasFixedPages)) {
                 onReachedEnd()
                 return
             }

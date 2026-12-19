@@ -92,5 +92,22 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/**
+ * v5 → v6: columna `comicReadingDirection` en `book_reader_settings`
+ * (dirección de lectura de un cómic CBZ, por libro).
+ *
+ * `DEFAULT 'LEFT_TO_RIGHT'` (obligatorio en un `NOT NULL` añadido): los libros
+ * que ya tenían ajustes propios siguen leyéndose de izquierda a derecha.
+ * Coincide con el `@ColumnInfo(defaultValue = ...)` de la entidad.
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `book_reader_settings` ADD COLUMN `comicReadingDirection` TEXT NOT NULL DEFAULT 'LEFT_TO_RIGHT'",
+        )
+    }
+}
+
 /** Todas las migraciones, en orden. Las usan `AppDatabase` y los tests. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val ALL_MIGRATIONS: Array<Migration> =
+    arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import com.ereaderjf.domain.model.AutoAdvanceSpeed
+import com.ereaderjf.domain.model.ComicReadingDirection
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -161,6 +162,29 @@ class ReaderPreferencesConversionTest {
         val prefs = mutablePreferencesOf()
         prefs.putTextAndPage(ReaderSettings(pdfApplyTheme = false))
         assertEquals(false, prefs[ReaderPreferenceKeys.PDF_APPLY_THEME])
+    }
+
+    // --- Dirección del cómic (fase 6) ---------------------------------------------
+
+    @Test
+    fun `comic direction is left to right when the key is missing`() {
+        assertEquals(
+            ComicReadingDirection.LEFT_TO_RIGHT,
+            emptyPreferences().toReaderSettings().comicReadingDirection,
+        )
+    }
+
+    @Test
+    fun `apply to all also copies the comic direction`() {
+        val prefs = mutablePreferencesOf()
+        prefs.putTextAndPage(ReaderSettings(comicReadingDirection = ComicReadingDirection.RIGHT_TO_LEFT))
+        assertEquals("RIGHT_TO_LEFT", prefs[ReaderPreferenceKeys.COMIC_READING_DIRECTION])
+        assertEquals(ComicReadingDirection.RIGHT_TO_LEFT, prefs.toReaderSettings().comicReadingDirection)
+    }
+
+    @Test
+    fun `comic direction key name never changes`() {
+        assertEquals("comic_reading_direction", ReaderPreferenceKeys.COMIC_READING_DIRECTION.name)
     }
 
     // --- Velocidad del avance automático -----------------------------------------

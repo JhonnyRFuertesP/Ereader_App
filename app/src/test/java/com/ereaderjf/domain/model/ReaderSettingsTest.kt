@@ -238,4 +238,10 @@ class ReaderSettingsTest {
         assertFalse(off.resetEpub().pdfApplyTheme)
         assertEquals(ReaderSettings.DEFAULT_FONT_SIZE, off.resetEpub().fontSize, 0.0)
     }
+
+    @Test
+    fun `reset keeps the comic direction`() {
+        val manga = ReaderSettings(comicReadingDirection = ComicReadingDirection.RIGHT_TO_LEFT, fontSize = 1.5)
+        assertEquals(ComicReadingDirection.RIGHT_TO_LEFT, manga.resetEpub().comicReadingDirection)
+    }
 }

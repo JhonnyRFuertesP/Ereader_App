@@ -14,6 +14,7 @@ import androidx.room.RoomDatabase
  * - 3: tabla `book_reader_settings` (ajustes de lectura por libro).
  * - 4: tablas `bookmarks` y `highlights`, con índice en `bookId`.
  * - 5: columna `pdfApplyTheme` en `book_reader_settings` (tema en PDF por libro).
+ * - 6: columna `comicReadingDirection` en `book_reader_settings` (dirección del cómic por libro).
  *
  * `exportSchema = true`: Room guarda el esquema de cada versión en
  * `app/schemas/` (ruta configurada en `build.gradle.kts`). Cuando cambie el
@@ -27,7 +28,7 @@ import androidx.room.RoomDatabase
         BookmarkEntity::class,
         HighlightEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

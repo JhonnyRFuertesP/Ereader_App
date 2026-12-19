@@ -98,7 +98,19 @@ fun LibraryScreen(
     LibraryContent(
         uiState = uiState,
         onImportClick = {
-            launcher.launch(arrayOf("application/epub+zip", "application/pdf"))
+            // El CBZ no tiene un MIME fijo: según la app de archivos llega como
+            // comicbook, x-cbz, zip u octet-stream. El importador comprueba el
+            // contenido de verdad, así que se aceptan todos.
+            launcher.launch(
+                arrayOf(
+                    "application/epub+zip",
+                    "application/pdf",
+                    "application/vnd.comicbook+zip",
+                    "application/x-cbz",
+                    "application/zip",
+                    "application/octet-stream",
+                ),
+            )
         },
         onOpenBook = onOpenBook,
         onSortOrderSelected = onSortOrderSelected,
@@ -316,9 +328,14 @@ private fun BookCell(
                 .clip(RoundedCornerShape(6.dp)),
         ) {
             BookCover(book)
-            if (book.format == BookFormat.PDF) {
+            val badge = when (book.format) {
+                BookFormat.EPUB -> null
+                BookFormat.PDF -> R.string.format_pdf
+                BookFormat.CBZ -> R.string.format_cbz
+            }
+            if (badge != null) {
                 FormatBadge(
-                    text = stringResource(R.string.format_pdf),
+                    text = stringResource(badge),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp),

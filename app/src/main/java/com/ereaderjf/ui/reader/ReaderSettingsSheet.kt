@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ereaderjf.R
+import com.ereaderjf.domain.model.ComicReadingDirection
 import com.ereaderjf.domain.model.BookFormat
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
@@ -81,6 +82,8 @@ class ReaderSettingsActions(
     val onPdfScrollAxisSelected: (PdfScrollAxis) -> Unit,
     /** Interruptor "Aplicar tema a este PDF" (ajuste del libro). */
     val onPdfApplyThemeChanged: (Boolean) -> Unit,
+    /** Dirección de lectura del cómic (ajuste del libro). */
+    val onComicReadingDirectionSelected: (ComicReadingDirection) -> Unit,
     /** "Valores originales": Texto y Página por defecto, solo en este libro. */
     val onRestoreOriginal: () -> Unit,
     /** Copia los ajustes del libro a los generales (ya confirmado). */
@@ -90,7 +93,7 @@ class ReaderSettingsActions(
 ) {
     companion object {
         /** Para las previews: no hace nada. */
-        val None = ReaderSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val None = ReaderSettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -158,6 +161,20 @@ private fun ReaderSettingsContent(
 
         when (format) {
             BookFormat.EPUB -> EpubSettings(settings, fontPreviews, actions)
+
+            BookFormat.CBZ -> {
+                SettingLabel(R.string.reader_comic_direction)
+                ChoiceRow(
+                    options = ComicReadingDirection.entries,
+                    selected = settings.comicReadingDirection,
+                    labelRes = { it.labelRes() },
+                    onSelected = actions.onComicReadingDirectionSelected,
+                )
+                // --- Tema (global): fondo detrás de las páginas ---
+                SectionDivider()
+                SectionHeader(R.string.reader_theme)
+                ThemeRow(selected = settings.theme, onSelected = actions.onThemeSelected)
+            }
 
             BookFormat.PDF -> {
                 if (showPdfScrollAxis) {
@@ -670,6 +687,12 @@ private fun PageMargins.labelRes(): Int = when (this) {
     PageMargins.NORMAL -> R.string.reader_margins_normal
     PageMargins.WIDE -> R.string.reader_margins_wide
     PageMargins.EXTRA_WIDE -> R.string.reader_margins_extra_wide
+}
+
+@StringRes
+private fun ComicReadingDirection.labelRes(): Int = when (this) {
+    ComicReadingDirection.LEFT_TO_RIGHT -> R.string.reader_comic_direction_ltr
+    ComicReadingDirection.RIGHT_TO_LEFT -> R.string.reader_comic_direction_rtl
 }
 
 @StringRes

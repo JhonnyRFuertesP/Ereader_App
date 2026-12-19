@@ -1,6 +1,7 @@
 package com.ereaderjf.data.repository
 
 import com.ereaderjf.data.local.BookReaderSettingsEntity
+import com.ereaderjf.domain.model.ComicReadingDirection
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -89,5 +90,16 @@ class BookReaderSettingsMappersTest {
         val off = custom.copy(pdfApplyTheme = false)
         assertEquals(false, off.toBookSettingsEntity(1).pdfApplyTheme)
         assertEquals(off, off.toBookSettingsEntity(1).toDomain())
+    }
+
+    @Test
+    fun `comic direction survives the round trip and unknown names read left to right`() {
+        val manga = custom.copy(comicReadingDirection = ComicReadingDirection.RIGHT_TO_LEFT)
+        assertEquals("RIGHT_TO_LEFT", manga.toBookSettingsEntity(1).comicReadingDirection)
+        assertEquals(manga, manga.toBookSettingsEntity(1).toDomain())
+        assertEquals(
+            ComicReadingDirection.LEFT_TO_RIGHT,
+            manga.toBookSettingsEntity(1).copy(comicReadingDirection = "???").toDomain().comicReadingDirection,
+        )
     }
 }

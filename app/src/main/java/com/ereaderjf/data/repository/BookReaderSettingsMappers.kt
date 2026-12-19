@@ -1,6 +1,7 @@
 package com.ereaderjf.data.repository
 
 import com.ereaderjf.data.local.BookReaderSettingsEntity
+import com.ereaderjf.domain.model.ComicReadingDirection
 import com.ereaderjf.domain.model.EpubReadingMode
 import com.ereaderjf.domain.model.PageMargins
 import com.ereaderjf.domain.model.PdfScrollAxis
@@ -24,6 +25,7 @@ fun BookReaderSettingsEntity.toDomain(): ReaderSettings = ReaderSettings(
     textAlign = ReaderTextAlign.fromName(textAlign),
     readingMode = EpubReadingMode.fromName(readingMode),
     pdfApplyTheme = pdfApplyTheme,
+    comicReadingDirection = ComicReadingDirection.fromName(comicReadingDirection),
 )
 
 /** Ajustes → fila. "Original" se guarda como `null`; el tema no se guarda. */
@@ -38,4 +40,5 @@ fun ReaderSettings.toBookSettingsEntity(bookId: Long): BookReaderSettingsEntity 
         readingMode = readingMode.name,
         pdfScrollAxis = pdfScrollAxis.name,
         pdfApplyTheme = pdfApplyTheme,
+        comicReadingDirection = comicReadingDirection.name,
     )

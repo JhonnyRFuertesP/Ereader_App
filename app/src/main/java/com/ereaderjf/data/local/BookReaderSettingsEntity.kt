@@ -46,4 +46,10 @@ data class BookReaderSettingsEntity(
      */
     @ColumnInfo(defaultValue = "1")
     val pdfApplyTheme: Boolean = true,
+    /**
+     * Desde la v6. `defaultValue` debe coincidir con el `DEFAULT` de la
+     * migración (`'LEFT_TO_RIGHT'`).
+     */
+    @ColumnInfo(defaultValue = "LEFT_TO_RIGHT")
+    val comicReadingDirection: String = "LEFT_TO_RIGHT",
 )

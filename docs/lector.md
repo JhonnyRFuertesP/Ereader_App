@@ -11,7 +11,7 @@
 - La Activity reenvía además `currentLocator` sin debounce a `ReaderViewModel.onLocatorChanged` para la barra inferior (colector aparte del de guardado).
 
 ## Preferencias generales (DataStore)
-- `ReaderPreferencesRepository` guarda solo nuestros valores, no el JSON de Readium. Claves en `ReaderPreferenceKeys` (**no renombrar ni borrar**): `epub_font_size`, `epub_theme`, `pdf_scroll_axis`, `epub_font_family`, `epub_line_height`, `epub_page_margins`, `epub_text_align`, `epub_reading_mode`, `pdf_apply_theme`, `auto_advance_speed`.
+- `ReaderPreferencesRepository` guarda solo nuestros valores, no el JSON de Readium. Claves en `ReaderPreferenceKeys` (**no renombrar ni borrar**): `epub_font_size`, `epub_theme`, `pdf_scroll_axis`, `epub_font_family`, `epub_line_height`, `epub_page_margins`, `epub_text_align`, `epub_reading_mode`, `pdf_apply_theme`, `auto_advance_speed`, `comic_reading_direction`.
 - Lectura con `Preferences.toReaderSettings()` (pura, con tests): clave ausente o desconocida → valor por defecto; números normalizados. Interlineado "Original" = clave borrada.
 - Los generales solo cambian con el tema o con "Aplicar a todos los libros" (`saveTextAndPage` → `putTextAndPage`, pura, una sola edición sin tocar el tema).
 - `settings` es un `StateFlow` con `SharingStarted.Eagerly` en `applicationScope`.
@@ -52,6 +52,18 @@
 
 ## Visor abstracto (`ReaderViewer`)
 - El código común (guardado de posición, barra inferior, índice, marcadores, avance automático) depende solo de `ReaderViewer` (`currentLocator`, `go(locator)`, `go(link)`, `goForward`, `isPdf`, `smoothScroller()`), en `ReaderActivity.bindViewer`.
-- Implementaciones: `ReadiumViewer` (navigators de Readium; `EpubSmoothScroller` con el bucle JS y `PdfSmoothScroller` de Pdfium) y `PdfxReaderFragment.viewer` (androidx.pdf, en teléfonos compatibles).
+- Implementaciones: `ReadiumViewer` (navigators de Readium; `EpubSmoothScroller` con el bucle JS y `PdfSmoothScroller` de Pdfium), `PdfxReaderFragment.viewer` (androidx.pdf, en teléfonos compatibles) y `ComicReaderFragment.viewer` (CBZ).
+- `hasFixedPages` (PDF y CBZ; también `BookFormat.hasFixedPages`): posición por página, lista de páginas, "Página X de Y" y `positions()`.
 - Lo exclusivo de Readium (toques con `InputListener`, decoraciones, ajustes en vivo con `submitPreferences`, menú de selección) sigue en `bindNavigator`.
+
+## Cómics (CBZ)
+- **Visor propio** (`ui/reader/comic/`): `ComicReaderFragment` con `HorizontalPager` de Compose e imágenes con Coil (bytes de `publication.get(link).read()`, decodificadas al doble del tamaño de pantalla). Readium solo abre el archivo (`ImageParser`: `readingOrder` = imágenes) y da `positions()`.
+- No se usa `ImageNavigatorFragment` de Readium 3.1.2: no lee `ComicInfo.xml` y solo invierte el paso de página si **toda la app** está en un idioma de derecha a izquierda (`layoutDirectionIsRTL(activity)`), así que no sirve para manga. Su zoom es `PhotoView` (`R2CbzPageFragment`).
+- Posición: `Locator` de `positions()[página]`; `comicPageIndex` (puro) busca la página por href y, si no, por `position`. Saltos con `PageRequest` (StateFlow con id) que el pager aplica; la página se publica al asentarse (`settledPage`). El bucle de saltos espera a `!isScrollInProgress` y captura la `CancellationException` de `animateScrollToPage`: el deslizamiento del usuario tiene prioridad (`MutatorMutex`) y, sin capturarla, el bucle moría y los toques dejaban de pasar página. Los toques rápidos parten de la página pedida (`targetPage`), no de la asentada.
+- Toques: `comicTapAction` (puro): tercio central = controles; bordes = página siguiente/anterior según la dirección. Avanzando, un toque solo pausa. Deslizar pausa como un arrastre (`DragInteraction.Start`).
+- Zoom (`ComicPage`): pellizco centrado en los dedos (1×–5×) y doble toque (2,5×); con zoom el pager no desliza; se quita al cambiar de página. `clampOffset` puro (NaN → centro).
+- Toques con detector propio, no `detectTapGestures`: ese espera siempre el posible doble toque, y dos toques rápidos en un borde hacían zoom (y después el zoom se quedaba los toques). En los bordes a 1× el toque actúa al instante; el doble toque solo en el centro o con zoom.
+- Al levantar el último dedo `calculateCentroid` da `Offset.Unspecified` (NaN): no se calcula zoom sin dedos pulsados (antes la imagen desaparecía y quedaba el fondo). Con zoom, un dedo solo mueve la imagen tras superar `touchSlop`.
+- **Dirección de lectura** (`ComicReadingDirection`, ajuste por libro y general, como los demás): manga = `reverseLayout` del pager + bordes invertidos. Se pasa también en los argumentos del Fragment para no pintar la primera página al revés.
+- Ajustes: dirección y tema (fondo detrás de las páginas = fondo del tema). Sin resaltados. Avance automático por tiempo (`smoothScroller() = null`).
 

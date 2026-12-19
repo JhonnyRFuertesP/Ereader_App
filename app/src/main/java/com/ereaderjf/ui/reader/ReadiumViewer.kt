@@ -28,7 +28,9 @@ class ReadiumViewer(
 
     override val currentLocator: StateFlow<Locator> get() = navigator.currentLocator
 
-    override val isPdf: Boolean = navigator is PdfNavigatorFragment<*, *>
+    private val isPdf: Boolean = navigator is PdfNavigatorFragment<*, *>
+
+    override val hasFixedPages: Boolean = isPdf
 
     override fun go(locator: Locator, animated: Boolean): Boolean = navigator.go(locator, animated)
 

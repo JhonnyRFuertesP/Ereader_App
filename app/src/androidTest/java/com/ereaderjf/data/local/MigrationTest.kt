@@ -303,7 +303,36 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate1To5_runsAllMigrationsInOrder() {
+    fun migrate5To6_keepsBookSettingsAndReadsLeftToRight() {
+        helper.createDatabase(TEST_DB, 5).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
+                    "fileHash, dateAdded, lastLocatorJson, progress, lastOpenedAt) VALUES " +
+                    "(1, 'Manual', '', 'PDF', '/books/m.pdf', NULL, 'hash-m', 1, NULL, 0.3, 5)",
+            )
+            db.execSQL(
+                "INSERT INTO book_reader_settings (bookId, fontSize, fontFamily, lineHeight, " +
+                    "pageMargins, textAlign, readingMode, pdfScrollAxis, pdfApplyTheme) VALUES " +
+                    "(1, 1.5, NULL, 1.4, 'NARROW', 'JUSTIFY', 'SCROLL', 'HORIZONTAL', 0)",
+            )
+        }
+
+        // Valida la columna nueva (tipo, NOT NULL y DEFAULT 'LEFT_TO_RIGHT') contra 6.json.
+        helper.runMigrationsAndValidate(TEST_DB, 6, true, MIGRATION_5_6).close()
+
+        withRoomDatabase { database ->
+            val settings = database.bookReaderSettingsDao().get(1)
+            assertEquals("LEFT_TO_RIGHT", settings?.comicReadingDirection)
+            // El resto de valores no se toca.
+            assertEquals(false, settings?.pdfApplyTheme)
+            assertEquals(1.5, settings?.fontSize)
+            assertEquals("HORIZONTAL", settings?.pdfScrollAxis)
+            assertEquals("Manual", database.bookDao().findById(1)?.title)
+        }
+    }
+
+    @Test
+    fun migrate1To6_runsAllMigrationsInOrder() {
         helper.createDatabase(TEST_DB, 1).use { db ->
             db.execSQL(
                 "INSERT INTO books (id, title, author, format, filePath, coverPath, " +
@@ -313,7 +342,7 @@ class MigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(TEST_DB, 5, true, *ALL_MIGRATIONS).close()
+        helper.runMigrationsAndValidate(TEST_DB, 6, true, *ALL_MIGRATIONS).close()
 
         withRoomDatabase { database ->
             val book = database.bookDao().findById(1)

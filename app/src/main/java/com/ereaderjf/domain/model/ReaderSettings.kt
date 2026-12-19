@@ -28,6 +28,8 @@ data class ReaderSettings(
      * por libro para PDF con muchas ilustraciones.
      */
     val pdfApplyTheme: Boolean = true,
+    /** Dirección de lectura de un cómic (CBZ): manga = de derecha a izquierda. */
+    val comicReadingDirection: ComicReadingDirection = ComicReadingDirection.LEFT_TO_RIGHT,
 ) {
 
     val canIncreaseFontSize: Boolean get() = fontSize < MAX_FONT_SIZE
@@ -86,10 +88,15 @@ data class ReaderSettings(
 
     /**
      * Restablece Texto y Página (tamaño, letra, interlineado, alineación,
-     * márgenes y modo). El tema y los ajustes de PDF se mantienen.
+     * márgenes y modo). El tema y los ajustes de PDF y de cómic se mantienen.
      */
     fun resetEpub(): ReaderSettings =
-        ReaderSettings(theme = theme, pdfScrollAxis = pdfScrollAxis, pdfApplyTheme = pdfApplyTheme)
+        ReaderSettings(
+            theme = theme,
+            pdfScrollAxis = pdfScrollAxis,
+            pdfApplyTheme = pdfApplyTheme,
+            comicReadingDirection = comicReadingDirection,
+        )
 
     companion object {
         const val MIN_FONT_SIZE = 0.75
@@ -208,5 +215,18 @@ enum class EpubReadingMode {
     companion object {
         fun fromName(name: String?): EpubReadingMode =
             entries.firstOrNull { it.name == name } ?: PAGINATED
+    }
+}
+
+enum class ComicReadingDirection {
+    /** Cómic occidental: se avanza hacia la derecha. */
+    LEFT_TO_RIGHT,
+    /** Manga: se avanza hacia la izquierda. */
+    RIGHT_TO_LEFT;
+
+    companion object {
+        /** Nombre guardado → dirección; si no se reconoce (o es null), de izquierda a derecha. */
+        fun fromName(name: String?): ComicReadingDirection =
+            entries.firstOrNull { it.name == name } ?: LEFT_TO_RIGHT
     }
 }
